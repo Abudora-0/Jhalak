@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+src-tauri/target/
+src-tauri/gen/
+.claude/
+.vercel/
+
+# Fetched by npm run mpv
+src-tauri/lib/*.dll
+
+# Made by npm run fixtures
+fixtures/
+
+# Copied by scripts/copy-pdfjs.mjs
+public/pdfjs/

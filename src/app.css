@@ -1,0 +1,54 @@
+:root {
+  color-scheme: dark;
+  --bg: #120a24;
+  --titlebar: #160d2a;
+  --panel: #1f1438;
+  --chip: #2c1f4a;
+  --text: #efeaff;
+  --accent: #7cf0c4;
+  --on-accent: #12251f;
+  --focus: #35cfa6;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: #6b5a94;
+  --glass: rgba(22, 12, 40, 0.82);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  accent-color: var(--accent);
+}
+:root.light {
+  color-scheme: light;
+  --bg: #efedf6;
+  --titlebar: #ffffff;
+  --panel: #ffffff;
+  --chip: #e1ddee;
+  --text: #1b0f31;
+  --accent: #5b3fd1;
+  --on-accent: #ffffff;
+  --line: #d5d1e4;
+  --line-strong: #b9b2d2;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 30%, transparent) transparent; }
+html, body, #app { height: 100%; margin: 0; }
+#app { display: flex; flex-direction: column; }
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 'Readex Pro Variable', sans-serif;
+  user-select: none;
+}
+/* mpv shows through from behind the page */
+:root.video, :root.video body { background: transparent; }
+
+img { -webkit-user-drag: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.icon-btn {
+  width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center; background: transparent;
+}
+.icon-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.icon-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(18px); }

@@ -1,0 +1,37 @@
+{
+  "name": "jhalak",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "mpv": "node scripts/fetch-mpv.mjs",
+    "predev": "node scripts/copy-pdfjs.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --test tests/*.test.ts",
+    "tauri": "tauri",
+    "app": "tauri build --no-bundle",
+    "fixtures": "node scripts/fixtures.mjs",
+    "test:app": "node scripts/test-app.mjs"
+  },
+  "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@fontsource-variable/readex-pro": "^5.3.1",
+    "@fontsource/gloock": "^5.3.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "pdfjs-dist": "^6.5.438",
+    "tauri-plugin-libmpv-api": "^0.3.2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~5.9",
+    "vite": "^8.4.5"
+  }
+}

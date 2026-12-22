@@ -1,0 +1,3 @@
+# The dev machine has 8 GB of RAM
+[build]
+jobs = 2

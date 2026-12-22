@@ -1,0 +1,68 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getCurrentWebview } from '@tauri-apps/api/webview';
+  import { currentFile, nameOf, openFiles, pickFiles, type OpenFile } from './lib/file';
+  import Empty from './lib/Empty.svelte';
+  import Toast from './lib/Toast.svelte';
+  import Tooltip from './lib/Tooltip.svelte';
+
+  let file = $state<OpenFile | null | undefined>();
+  let dropping = $state(false);
+  let toast: Toast;
+
+  async function open(paths: string[]) {
+    if (!paths.length) return;
+    const refused = await openFiles(paths);
+    if (refused.length) toast.show(`Jhalak cannot open ${refused.map(nameOf).join(', ')}`, true);
+  }
+
+  onMount(() => {
+    currentFile().then((f) => {
+      document.documentElement.classList.toggle('video', f?.kind === 'video');
+      document.documentElement.classList.toggle('light', f?.kind === 'pdf');
+      file = f;
+    });
+    const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      dropping = payload.type === 'enter' || payload.type === 'over';
+      if (payload.type !== 'drop') return;
+      const isSubtitle = (f: string) => /\.(srt|ass|ssa|vtt|sub)$/i.test(f);
+      if (file?.kind === 'video') {
+        payload.paths.filter(isSubtitle).forEach((detail) => dispatchEvent(new CustomEvent('subtitle', { detail })));
+        open(payload.paths.filter((f) => !isSubtitle(f)));
+      } else open(payload.paths);
+    });
+    return () => { unlisten.then((stop) => stop()); };
+  });
+
+  async function onkeydown(e: KeyboardEvent) {
+    if (e.ctrlKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      open(await pickFiles());
+    }
+  }
+</script>
+
+<svelte:window {onkeydown} oncontextmenu={(e) => e.preventDefault()} />
+
+<!-- Each view is its own chunk, so a file never loads another type's engine -->
+{#if file === null}
+  <Empty onopen={async () => open(await pickFiles())} />
+{:else if file?.kind === 'video'}
+  {#await import('./video/Video.svelte') then { default: View }}<View {file} />{/await}
+{:else if file?.kind === 'image'}
+  {#await import('./image/ImageView.svelte') then { default: View }}<View {file} />{/await}
+{:else if file?.kind === 'pdf'}
+  {#await import('./pdf/PdfView.svelte') then { default: View }}<View {file} />{/await}
+{/if}
+
+{#if dropping}<div class="drop"><span>Drop to open</span></div>{/if}
+<Toast bind:this={toast} />
+<Tooltip />
+
+<style>
+  .drop {
+    position: fixed; inset: 8px; z-index: 30; display: grid; place-items: center; pointer-events: none;
+    border: 2px dashed var(--accent); border-radius: 20px; background: color-mix(in srgb, var(--bg) 75%, transparent);
+  }
+  .drop span { font: 30px Gloock, serif; }
+</style>
