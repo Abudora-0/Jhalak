@@ -3,7 +3,6 @@ dist/
 build/
 src-tauri/target/
 src-tauri/gen/
-.claude/
 .vercel/
 
 # Fetched by npm run mpv
