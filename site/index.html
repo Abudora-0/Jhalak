@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jhalak: a viewer for video, images and PDF on Windows</title>
+  <meta name="description" content="Jhalak is a free, offline Windows viewer for video, images and PDF. The window shows only the controls for the file you opened.">
+  <meta name="theme-color" content="#160d2a">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Jhalak: a viewer that changes to suit the file">
+  <meta property="og:description" content="Video, images and PDF in one free, offline Windows app.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/gloock-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/readex-pro-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- Icons from the app, drawn on a 24px grid -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="i-subtitles" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 14h4M14 14h3M7 10h2M12 10h5"/></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0"/></symbol>
+    <symbol id="i-playlist" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6a3 3 0 0 0 0 6"/></symbol>
+    <symbol id="i-mini" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM12 12h7v5h-7z"/></symbol>
+    <symbol id="i-resume" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 7v5l3 2"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14M16 16l5 5M8 11h6M11 8v6"/></symbol>
+    <symbol id="i-pan" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z"/></symbol>
+    <symbol id="i-filmstrip" viewBox="0 0 24 24"><path d="M3 7h5v10H3zM10 7h5v10h-5zM17 7h4v10h-4z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 11v6M12 7v.1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-highlight" viewBox="0 0 24 24"><path d="M4 20h16M7 15l9-10 4 4-9 9H7z"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+    <symbol id="i-sign" viewBox="0 0 24 24"><path d="M3 19h18M5 15c3-12 8-10 4 0 3-5 4-2 5 0l4-2"/></symbol>
+    <symbol id="i-form" viewBox="0 0 24 24"><path d="M4 4h5v5H4zM4 15h5v5H4zM13 6.5h7M13 17.5h7M5 17.5l1.5 1.5 3-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14M16 16l5 5"/></symbol>
+    <symbol id="i-pages" viewBox="0 0 24 24"><path d="M4 4h7v9H4zM13 11h7v9h-7zM15 4h5v4M9 20H4v-4"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><path d="M5 3h9l4 4v5M5 3v18h7M18 15v6M15 18h6"/></symbol>
+    <symbol id="f-video" viewBox="0 0 24 24"><path d="M5 2.5h9.5L19 7v14.5H5zM14.5 2.5V7H19M10 11l5 3-5 3z"/></symbol>
+    <symbol id="f-image" viewBox="0 0 24 24"><path d="M5 2.5h9.5L19 7v14.5H5zM14.5 2.5V7H19M7.5 18l3.5-5 2.5 3.5 1.2-1.5 2 3z"/></symbol>
+    <symbol id="f-pdf" viewBox="0 0 24 24"><path d="M5 2.5h9.5L19 7v14.5H5zM14.5 2.5V7H19M8.5 11h7M8.5 14h7M8.5 17h4"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="#main">
+        <img src="favicon.svg" width="30" height="30" alt="">
+        <span>Jhalak</span>
+      </a>
+      <nav aria-label="On this page">
+        <a href="#controls">Controls</a>
+        <a href="#editing">Photo editing</a>
+        <a href="#originals">Your originals</a>
+      </nav>
+      <a class="github" href="https://github.com/Abudora-0/Jhalak">GitHub</a>
+      <a class="button small" href="#download">Download</a>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero wrap">
+      <div class="intro">
+        <h1>A viewer that changes to suit the file</h1>
+        <p class="lead">Jhalak opens video, images and PDF on Windows. The window shows the controls for that file and nothing else, dark for video and photos, light for PDF.</p>
+        <p class="get">
+          <a class="button" href="https://github.com/Abudora-0/Jhalak/releases/latest">Download for Windows</a>
+          <span>Free and offline.<br>No account, no telemetry.</span>
+        </p>
+      </div>
+
+      <!-- The checked file sets the window, the controls and the page colours in CSS -->
+      <fieldset class="files">
+        <legend>Open one of these to see it change</legend>
+        <label class="file">
+          <input type="radio" name="file" id="pick-video" value="video" checked>
+          <svg aria-hidden="true"><use href="#f-video"/></svg>
+          <span><b>evening.mkv</b><small>MKV, MP4, WebM, AVI, MOV</small></span>
+        </label>
+        <label class="file">
+          <input type="radio" name="file" id="pick-photo" value="photo">
+          <svg aria-hidden="true"><use href="#f-image"/></svg>
+          <span><b>holiday.jpg</b><small>JPG, PNG, GIF, WebP, BMP, SVG</small></span>
+        </label>
+        <label class="file">
+          <input type="radio" name="file" id="pick-pdf" value="pdf">
+          <svg aria-hidden="true"><use href="#f-pdf"/></svg>
+          <span><b>report.pdf</b><small>PDF</small></span>
+        </label>
+      </fieldset>
+
+      <div class="window">
+        <img class="for-video" src="img/video.webp" width="1280" height="800" alt="Jhalak with a video open">
+        <img class="for-photo" src="img/photo.webp" width="1280" height="800" alt="Jhalak with a photo open" fetchpriority="low">
+        <img class="for-pdf" src="img/pdf.webp" width="1280" height="800" alt="Jhalak with a PDF open, in its light colours" fetchpriority="low">
+      </div>
+    </section>
+
+    <section class="controls wrap" id="controls">
+      <div class="for-video">
+        <h2>Controls for a video</h2>
+        <ul>
+          <li><svg class="main" aria-hidden="true"><use href="#i-play"/></svg><h3>Play and seek</h3><p>Jump anywhere on the seek bar, chapter by chapter if the file has them.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-volume"/></svg><h3>Speed and volume</h3><p>Play slower or faster, and set the sound without leaving the picture.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-subtitles"/></svg><h3>Subtitles</h3><p>Use the ones inside the file or load a separate subtitle file.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-audio"/></svg><h3>Audio track</h3><p>Switch tracks when a file carries more than one.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-playlist"/></svg><h3>Folder playlist</h3><p>The other videos in the same folder are lined up to play next.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-camera"/></svg><h3>Screenshot</h3><p>Save the frame on screen as a picture.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-mini"/></svg><h3>Mini player, full screen</h3><p>Shrink it to a small window, or fill the display.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-resume"/></svg><h3>Resume</h3><p>A video you left halfway opens where you stopped.</p></li>
+        </ul>
+      </div>
+
+      <div class="for-photo">
+        <h2>Controls for an image</h2>
+        <ul>
+          <li><svg class="main" aria-hidden="true"><use href="#i-crop"/></svg><h3>Edit</h3><p>Crop, resize and adjust, then save the result as a copy.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-zoom"/></svg><h3>Fit and zoom</h3><p>See the whole picture, or go in close.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-pan"/></svg><h3>Pan</h3><p>Drag a picture that is larger than the window.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-rotate"/></svg><h3>Rotate</h3><p>Turn a sideways photo the right way up.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-flip"/></svg><h3>Flip</h3><p>Mirror the picture.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-filmstrip"/></svg><h3>Filmstrip</h3><p>The rest of the folder runs along the bottom. Pick any picture to go to it.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-info"/></svg><h3>Details</h3><p>Open a side panel with facts about the file.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-trash"/></svg><h3>Delete</h3><p>Jhalak asks first, then moves the file to the Recycle Bin.</p></li>
+        </ul>
+      </div>
+
+      <div class="for-pdf">
+        <h2>Controls for a PDF</h2>
+        <ul>
+          <li><svg class="main" aria-hidden="true"><use href="#i-highlight"/></svg><h3>Highlight</h3><p>Mark the lines you want to find again.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-text"/></svg><h3>Add text and draw</h3><p>Type a note on the page or sketch on it by hand.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-sign"/></svg><h3>Sign</h3><p>Draw your signature, or use a picture of it.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-form"/></svg><h3>Fill forms</h3><p>Type into the fields of a form and save it.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-search"/></svg><h3>Search and zoom</h3><p>Find a word in the document and bring the page closer.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-pages"/></svg><h3>Reorder pages</h3><p>Drag the page thumbnails into the order you want.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-rotate"/></svg><h3>Rotate</h3><p>Fix a page that was scanned sideways.</p></li>
+          <li><svg aria-hidden="true"><use href="#i-merge"/></svg><h3>Merge files</h3><p>Bring the pages of another PDF into this one.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band dark" id="editing">
+      <div class="wrap editing">
+        <div>
+          <h2>Quick photo edits, saved as a copy</h2>
+          <p>Press Edit and the viewing controls make way for the editing ones. Crop to a fixed shape or draw your own, rotate, flip and resize. Four sliders handle brightness, contrast, saturation and warmth.</p>
+          <ul class="ratios" aria-label="Crop shapes">
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="9" width="40" height="30" rx="3" stroke-dasharray="5 4"/></svg>Free</li>
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="8" width="32" height="32" rx="3"/></svg>1:1</li>
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="9" width="40" height="30" rx="3"/></svg>4:3</li>
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="11.6" width="44" height="24.75" rx="3"/></svg>16:9</li>
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="10" width="42" height="28" rx="3"/></svg>3:2</li>
+            <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11.6" y="2" width="24.75" height="44" rx="3"/></svg>9:16</li>
+          </ul>
+          <p class="note">SVG files open for viewing only.</p>
+        </div>
+        <div class="window">
+          <img src="img/edit.webp" width="1280" height="800" loading="lazy" alt="Jhalak's photo editing screen">
+        </div>
+      </div>
+    </section>
+
+    <section class="band light" id="originals">
+      <div class="wrap originals">
+        <h2>Your original stays put unless you say otherwise</h2>
+        <dl>
+          <div><dt>You edit a photo</dt><dd>The result is saved as a copy.</dd></div>
+          <div><dt>You save a PDF for the first time</dt><dd>Jhalak asks whether to save a copy or overwrite the file. A copy is the default.</dd></div>
+          <div><dt>You close with unsaved changes</dt><dd>You get a warning before anything is lost.</dd></div>
+          <div><dt>You delete an image</dt><dd>You confirm it, and the file goes to the Recycle Bin.</dd></div>
+          <div><dt>Any file is being written</dt><dd>The new version goes to a temporary file first and is renamed once it is complete.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="band everyday">
+      <div class="wrap split">
+        <div>
+          <h2>The same for every file</h2>
+          <ul class="plain">
+            <li>Double-click a file, drop it on the window or press <kbd>Ctrl</kbd> <kbd>O</kbd>.</li>
+            <li>Each file you open gets its own window.</li>
+            <li>Step to the previous or next file in the folder.</li>
+            <li>The window comes back at the size you left it.</li>
+          </ul>
+        </div>
+        <div>
+          <h2>It works offline</h2>
+          <p>There is no account to make and no telemetry. The fonts and libraries Jhalak needs come with the installer, and your files are opened on your own computer.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band download" id="download">
+      <div class="wrap split">
+        <div>
+          <h2>Get Jhalak</h2>
+          <p>For Windows 10 and 11. Free, with the source under the MIT license.</p>
+          <p><a class="button" href="https://github.com/Abudora-0/Jhalak/releases/latest">Download for Windows</a></p>
+          <p class="note" id="version" hidden></p>
+          <!-- figures: added at release -->
+        </div>
+        <div>
+          <h3>If Windows shows a warning</h3>
+          <p>The installer is not code signed, so SmartScreen may say "Windows protected your PC". To go ahead:</p>
+          <ol>
+            <li>Check that the file came from the Jhalak releases page on GitHub.</li>
+            <li>Choose More info.</li>
+            <li>Choose Run anyway.</li>
+          </ol>
+          <p>If you would rather not, you can <a href="https://github.com/Abudora-0/Jhalak#build-from-source">build it from source</a>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Jhalak means "glimpse" in Urdu and Hindi.</p>
+      <p>
+        <a href="https://github.com/Abudora-0/Jhalak">Source</a>
+        <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
+        <a href="https://github.com/Abudora-0/Jhalak/blob/main/LICENSE">MIT license</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

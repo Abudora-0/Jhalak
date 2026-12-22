@@ -1,0 +1,150 @@
+<p align="center">
+  <img src="public/logo.svg" width="120" alt="Jhalak logo">
+</p>
+
+<h1 align="center">Jhalak</h1>
+
+<p align="center">
+  A lightweight Windows viewer for video, images and PDF.<br>
+  The window shows the controls for the file you opened, and nothing else.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Abudora-0/Jhalak/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abudora-0/Jhalak?style=flat-square&color=7cf0c4&labelColor=120a24"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-cdbcff?style=flat-square&labelColor=120a24"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-ffc3e1?style=flat-square&labelColor=120a24">
+  <img alt="Offline, no telemetry" src="https://img.shields.io/badge/network-offline-7cf0c4?style=flat-square&labelColor=120a24">
+  <img alt="Tauri 2, Rust, Svelte 5" src="https://img.shields.io/badge/built%20with-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20Svelte%205-cdbcff?style=flat-square&labelColor=120a24">
+</p>
+
+<!-- website: link added when the site is deployed -->
+<p align="center">
+  <a href="https://github.com/Abudora-0/Jhalak/releases/latest">Download</a> ·
+  <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
+</p>
+
+Open a video and Jhalak is a player. Open a photo and it is a photo viewer with a crop tool. Open a PDF and it turns light, with a toolbar for marking up and signing. There is no home screen and there are no tabs to pick from first.
+
+The name means "glimpse" in Urdu and Hindi.
+
+## Screenshots
+
+| Video | Photo |
+| --- | --- |
+| ![Jhalak with a video open](site/img/video.webp) | ![Jhalak with a photo open](site/img/photo.webp) |
+| **Photo editing** | **PDF** |
+| ![Jhalak's photo editing screen](site/img/edit.webp) | ![Jhalak with a PDF open](site/img/pdf.webp) |
+
+## Download
+
+Get the installer from the [latest release](https://github.com/Abudora-0/Jhalak/releases/latest). It runs on Windows 10 and 11.
+
+<!-- figures: added at release -->
+
+The installer is not code signed, so SmartScreen may say "Windows protected your PC". Check that the file came from this repository, then choose More info and Run anyway. You can also [build it from source](#build-from-source).
+
+## Features
+
+### Every file
+
+- Open by double-click, by dropping a file on the window, or with <kbd>Ctrl</kbd>+<kbd>O</kbd>. The installer registers the file types.
+- Each file opens in its own window.
+- Go to the previous or next file in the same folder.
+- Window size is remembered.
+
+### Video: MKV, MP4, WebM, AVI, MOV
+
+- Play, pause, seek, chapters, speed and volume
+- Subtitles from inside the file or from a separate one
+- Choice of audio track
+- Resumes where you stopped
+- Playlist of the videos in the folder
+- Screenshot of the current frame
+- Mini player and full screen
+
+### Images: JPG, PNG, GIF, WebP, BMP, SVG
+
+- Fit, zoom, pan, rotate and flip
+- Filmstrip of the folder and a details panel
+- Delete to the Recycle Bin, after asking
+- Edit mode: crop (free, 1:1, 4:3, 16:9, 3:2, 9:16), rotate, flip, resize, brightness, contrast, saturation and warmth
+
+Editing works on every format in the list except SVG. Scripts inside an SVG never run.
+
+### PDF
+
+- Page thumbnails, zoom and search
+- Highlight, add text and draw
+- Sign with a drawn signature or an image of one
+- Fill in forms
+- Rotate pages, reorder them by dragging their thumbnails, and merge in other PDF files
+
+Jhalak does not change the text already in a PDF, and it does not cut or convert video.
+
+## Keyboard shortcuts
+
+<!-- shortcuts: add the video and PDF keys once those views are finished -->
+
+| Where | Key | What it does |
+| --- | --- | --- |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a file |
+| Image | <kbd>Left</kbd> / <kbd>Right</kbd> | Previous or next image in the folder |
+| Image | <kbd>+</kbd> / <kbd>-</kbd> | Zoom in or out |
+| Image | <kbd>0</kbd> | Fit to the window |
+| Image | <kbd>1</kbd> | Actual size |
+| Image | <kbd>R</kbd> | Rotate |
+| Image | <kbd>F</kbd> | Flip |
+| Image | <kbd>I</kbd> | Show or hide details |
+| Image | <kbd>E</kbd> | Edit |
+| Image | <kbd>Delete</kbd> | Move to the Recycle Bin, after asking |
+| Image editing | Arrow keys | Move the crop frame, or ten times as far with <kbd>Shift</kbd> |
+| Image editing | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save a copy |
+| Image editing | <kbd>Esc</kbd> | Cancel |
+
+## Your files
+
+- An original is never overwritten unless you choose that. Image edits are saved as a copy. The first time you save a PDF, Jhalak asks whether to save a copy, which is the default, or overwrite the file.
+- A file is written under a temporary name first and renamed when it is complete.
+- Closing a window with unsaved changes brings up a warning.
+
+## Privacy
+
+Jhalak works offline. It has no accounts and no telemetry, and its fonts and libraries are bundled with it.
+
+## Build from source
+
+You need Windows, Rust (stable), a current version of Node.js, and the WebView2 runtime.
+
+```
+npm install
+npm run mpv            # fetch the libmpv files into src-tauri/lib
+npm run tauri dev      # run with hot reload
+npm run tauri build    # release build
+npm run check          # type check
+```
+
+## Project layout
+
+```
+src          Svelte interface, with a folder each for video, image and pdf
+src-tauri    Rust side: windows, files, image editing
+scripts      helper scripts for building and testing
+tests        unit tests
+site         landing page
+docs         spec, design screens and handoff notes
+```
+
+## License
+
+Jhalak is released under the [MIT license](LICENSE). The parts it is built on keep their own:
+
+| Part | Used for | License |
+| --- | --- | --- |
+| [mpv](https://mpv.io) (libmpv, LGPL build) | Video playback | LGPL 2.1 or later |
+| [libmpv-wrapper](https://github.com/nini22P/libmpv-wrapper) | Connects libmpv to the app | LGPL 2.1 |
+| [tauri-plugin-libmpv](https://github.com/nini22P/tauri-plugin-libmpv) | Connects libmpv to the app | MPL 2.0 |
+| [PDF.js](https://mozilla.github.io/pdf.js/) | Showing PDF pages | Apache 2.0 |
+| [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) | Writing PDF files | MIT |
+| [Tauri](https://tauri.app) | Window and system access | MIT or Apache 2.0 |
+| [Svelte](https://svelte.dev) | Interface | MIT |
+| [Gloock](https://github.com/duartp/gloock) and [Readex Pro](https://github.com/ThomasJockin/readexpro) | Fonts | SIL Open Font License 1.1 |
