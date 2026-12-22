@@ -34,6 +34,11 @@ export const icons = {
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   link: 'M9 15l6-6M8 11l-2 2a4 4 0 0 0 5 5l2-2M16 13l2-2a4 4 0 0 0-5-5l-2 2',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  slideshow: 'M3 5h18v12H3zM10 8.5l4.5 2.5-4.5 2.5zM8 21h8',
+  print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',
+  repeat: 'M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
 } as const;
 
 export type IconName = keyof typeof icons;

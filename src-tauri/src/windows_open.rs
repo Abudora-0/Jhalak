@@ -53,6 +53,8 @@ pub fn describe(path: PathBuf) -> Option<OpenFile> {
     if !path.is_file() {
         return None;
     }
+    // Some programs pass forward slashes, which neither the page nor Explorer expects
+    let path: PathBuf = path.components().collect();
     Some(OpenFile {
         kind: Kind::of(&path)?,
         name: path.file_name()?.to_string_lossy().into_owned(),
@@ -145,6 +147,14 @@ pub fn now_showing(window: WebviewWindow, state: State<Windows>, path: PathBuf) 
     }
 }
 
+#[tauri::command(async)]
+pub fn show_in_folder(window: WebviewWindow, state: State<'_, Windows>) -> Result<(), String> {
+    match current_file(window, state) {
+        Some(file) => crate::shell::show_in_folder(Path::new(&file.path)),
+        None => Ok(()),
+    }
+}
+
 /// Opens each file in its own window and returns the ones that are not supported.
 #[tauri::command(async)]
 pub fn open_files(
@@ -181,5 +191,16 @@ mod tests {
         assert!(windows.claim(&file("C:\\a\\two.pdf")).is_ok());
         windows.forget(&first);
         assert!(windows.claim(&file("C:\\a\\One.pdf")).is_ok());
+    }
+
+    #[test]
+    fn forward_slashes_are_turned() {
+        let dir = std::env::temp_dir().join(format!("jhalak-slash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a photo.jpg");
+        std::fs::write(&file, "").unwrap();
+        let typed = file.to_string_lossy().replace('\\', "/");
+        assert_eq!(describe(typed.into()).unwrap().path, file.to_string_lossy());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

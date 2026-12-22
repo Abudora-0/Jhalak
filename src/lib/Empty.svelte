@@ -9,7 +9,7 @@
   <h1>Jhalak</h1>
   <p>Drop a video, photo or PDF here.</p>
   <button onclick={onopen}>Open a file</button>
-  <small>Ctrl+O</small>
+  <small>Ctrl+O. F1 shows the shortcuts.</small>
 </main>
 
 <style>

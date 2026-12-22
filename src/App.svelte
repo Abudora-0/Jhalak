@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { currentFile, nameOf, nowShowing, openFiles, pickFiles, type OpenFile } from './lib/file';
+  import { currentFile, nameOf, nowShowing, openFiles, pickFiles, showInFolder, type OpenFile } from './lib/file';
   import Empty from './lib/Empty.svelte';
+  import type Shortcuts from './lib/Shortcuts.svelte';
   import Toast from './lib/Toast.svelte';
   import Tooltip from './lib/Tooltip.svelte';
 
@@ -51,11 +52,30 @@
     if (e.detail && button && !button.closest('dialog, [role="menu"]')) button.blur();
   }
 
+  let Help = $state<typeof Shortcuts>();
+  let help = $state<Shortcuts>();
+  async function showHelp() {
+    Help ??= (await import('./lib/Shortcuts.svelte')).default;
+    await tick();
+    help?.open();
+  }
+
   async function onkeydown(e: KeyboardEvent) {
+    const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
+    if (e.key === 'F1' || (e.key === '?' && !typing)) {
+      e.preventDefault();
+      showHelp();
+      return;
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === 'e' && file) {
+      e.preventDefault();
+      showInFolder().catch((why) => toast.show(String(why), true));
+      return;
+    }
     if (e.ctrlKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       open(await pickFiles());
-    } else if (e.key === 'F5' || e.key === 'F7' || (e.ctrlKey && 'rpgju'.includes(e.key.toLowerCase()))) {
+    } else if (e.key === 'F5' || e.key === 'F7' || (e.ctrlKey && 'rju'.includes(e.key.toLowerCase()))) {
       // Browser keys: a reload would drop unsaved work
       e.preventDefault();
     }
@@ -78,6 +98,7 @@
 {/if}
 
 {#if dropping}<div class="drop"><span>Drop to open</span></div>{/if}
+{#if Help}<Help bind:this={help} kind={file?.kind} />{/if}
 <Toast bind:this={toast} />
 <Tooltip />
 

@@ -52,3 +52,15 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
 .icon-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 .glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(18px); }
+
+/* Only the sheets made for printing reach the paper */
+.print { display: none; }
+@page { margin: 0; }
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body > :not(.print) { display: none !important; }
+  .print { display: block; }
+  .print img { display: block; width: 100vw; height: calc(100vh - 1px); object-fit: contain; break-after: page; }
+  .print img:last-child { break-after: auto; }
+  .print.some img { padding: 12mm; }
+}

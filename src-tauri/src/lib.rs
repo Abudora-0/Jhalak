@@ -86,6 +86,7 @@ pub fn run() {
             windows_open::current_file,
             windows_open::now_showing,
             windows_open::open_files,
+            windows_open::show_in_folder,
         ])
         .setup(|app| {
             let args: Vec<String> = std::env::args().collect();

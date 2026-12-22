@@ -17,7 +17,8 @@ use windows::Win32::UI::Shell::PropertiesSystem::{
     IPropertyStore, SHGetPropertyStoreFromParsingName, GPS_DEFAULT,
 };
 use windows::Win32::UI::Shell::{
-    IShellItemImageFactory, SHCreateItemFromParsingName, SHFileOperationW, ShellExecuteW,
+    ILCreateFromPathW, ILFree, IShellItemImageFactory, SHCreateItemFromParsingName,
+    SHFileOperationW, SHOpenFolderAndSelectItems, ShellExecuteW,
     StrCmpLogicalW,
     FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_WANTNUKEWARNING, FO_DELETE,
     SHFILEOPSTRUCTW, SIIGBF_BIGGERSIZEOK,
@@ -167,4 +168,19 @@ pub fn open_url(url: &str) -> Result<(), String> {
         return Err("The link could not be opened".into());
     }
     Ok(())
+}
+
+/// Opens the folder in Explorer with the file selected.
+pub fn show_in_folder(path: &Path) -> Result<(), String> {
+    let _com = Com::start();
+    let failed = |_| "The folder could not be opened".to_string();
+    unsafe {
+        let item = ILCreateFromPathW(&HSTRING::from(path));
+        if item.is_null() {
+            return Err("This file is no longer there".into());
+        }
+        let result = SHOpenFolderAndSelectItems(item, None, 0);
+        ILFree(Some(item));
+        result.map_err(failed)
+    }
 }

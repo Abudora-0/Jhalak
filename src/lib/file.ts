@@ -23,6 +23,8 @@ export const siblings = (path: string) => invoke<Folder>('siblings', { path });
 export const openFiles = (paths: string[]) => invoke<string[]>('open_files', { paths });
 /** Tells the app which file this window shows after moving to another one. */
 export const nowShowing = (path: string) => invoke<void>('now_showing', { path });
+/** Shows this window's file in Explorer. */
+export const showInFolder = () => invoke<void>('show_in_folder');
 export const deleteFile = (path: string) => invoke<void>('delete_file', { path });
 
 export const fileUrl = (path: string) => convertFileSrc(path);
