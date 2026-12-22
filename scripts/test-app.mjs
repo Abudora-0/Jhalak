@@ -1,0 +1,367 @@
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf ...]
+import { execFile, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { connect, pages, sleep } from './drive.mjs';
+
+const exe = resolve(process.env.JHALAK_EXE ?? 'src-tauri/target/debug/jhalak.exe');
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' };
+const shots = resolve('fixtures/shots');
+const work = resolve('fixtures/work');
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work, { recursive: true });
+mkdirSync(shots, { recursive: true });
+
+let failed = 0;
+const check = (name, ok, info = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info === '' ? '' : `  (${info})`}`);
+};
+const run = promisify(execFile);
+let app;
+const win = async (action, ...args) =>
+  (await run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/window.ps1', '-ProcessId', app.pid, '-Action', action, ...args])).stdout.trim();
+const shot = (name) => win('shot', '-Out', `${shots}/${name}.png`);
+
+const seen = new Set();
+async function open(file) {
+  const path = resolve(file);
+  if (!app || app.exitCode !== null) {
+    app = spawn(exe, [path], { env });
+    app.stderr.on('data', (d) => console.log('stderr:', String(d).trim()));
+  } else spawn(exe, [path], { env });
+  const p = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
+  seen.add(p.page.id);
+  p.press = (label) => p.click(`[aria-label="${label}"]`);
+  p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
+  p.button = async (label) => {
+    const at = await p.waitFor(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)} && e.offsetParent); if (!b) return; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await p.mouse('mousePressed', ...at);
+    await p.mouse('mouseReleased', ...at);
+  };
+  p.box = (selector, n = 0) => p.waitFor(`(() => { const e = document.querySelectorAll(${JSON.stringify(selector)})[${n}]; if (!e) return; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  return p;
+}
+const finish = (p, name) => { check(`${name}: no page errors`, p.errors.length === 0, p.errors.join(' | ')); };
+
+const tests = {
+  async video() {
+    copyFileSync('fixtures/video/01 hevc 1080p.mkv', `${work}/01 hevc 1080p.mkv`);
+    copyFileSync('fixtures/video/02 short.mp4', `${work}/02 short.mp4`);
+    copyFileSync('fixtures/video/10 wide.webm', `${work}/10 wide.webm`);
+    const p = await open(`${work}/01 hevc 1080p.mkv`);
+    const get = (name, format) => p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|get_property', { name: '${name}', format: '${format}', windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    await p.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    check('video: title and quality', (await p.text('header')) === '01 hevc 1080p.mkv 1080p HEVC', await p.text('header'));
+    check('video: chapters', (await p.evaluate(`document.querySelectorAll('.rail i').length`)) === 2);
+    const stop = async () => { await p.press('Pause'); await sleep(250); };
+    await stop();
+    check('video: pauses', await get('pause', 'flag'));
+    await p.press('Play');
+    await sleep(250);
+    check('video: plays again', !(await get('pause', 'flag')));
+
+    await p.click('.speed');
+    await p.button('1.5x');
+    await sleep(200);
+    check('video: speed', (await get('speed', 'double')) === 1.5, await p.text('.speed'));
+    await p.key('Backspace');
+
+    await p.press('Subtitles');
+    await p.button('English');
+    await sleep(300);
+    check('video: embedded subtitles', (await get('sid', 'string')) === '1');
+    await p.evaluate(`dispatchEvent(new CustomEvent('subtitle', { detail: ${JSON.stringify(resolve('fixtures/video/subs.srt'))} }))`);
+    await sleep(400);
+    check('video: external subtitles', (await get('current-tracks/sub/external', 'flag')) === true);
+    await p.press('Audio track');
+    await p.button('Urdu');
+    await sleep(300);
+    check('video: second audio track', (await get('aid', 'string')) === '2');
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))`);
+    await sleep(200);
+    check('video: volume key', (await get('volume', 'double')) === 95, await get('volume', 'double'));
+    await p.key('ArrowUp');
+
+    await p.press('Playlist');
+    await p.waitFor(`document.querySelectorAll('aside button').length === 3 && [...document.querySelectorAll('aside small')].every((e) => e.textContent)`);
+    const list = await p.evaluate(`[...document.querySelectorAll('aside button')].map((b) => b.innerText.replace(/\\n+/g, ' '))`);
+    check('video: playlist in Explorer order', list.join('; ') === '01 hevc 1080p.mkv 1:00; 02 short.mp4 0:12; 10 wide.webm 0:06', list.join('; '));
+    const pictured = Date.now();
+    await p.waitFor(`[...document.querySelectorAll('aside img')].filter((i) => i.naturalWidth > 0).length === 3`, 12000).catch(() => {});
+    console.log(`     playlist pictures after ${Date.now() - pictured} ms`);
+    check('video: playlist pictures', (await p.evaluate(`[...document.querySelectorAll('aside img')].filter((i) => i.naturalWidth > 0).length`)) === 3);
+    await shot('video');
+    await p.key('Escape');
+
+    const pictures = (await run('powershell', ['-NoProfile', '-Command', "[Environment]::GetFolderPath('MyPictures')"])).stdout.trim();
+    const before = readdirSync(pictures);
+    await p.press('Take screenshot');
+    await p.waitFor(`document.querySelector('[role=status]')?.textContent.includes('Screenshot')`);
+    await sleep(500);
+    const made = readdirSync(pictures).filter((f) => !before.includes(f) && f.startsWith('01 hevc 1080p '));
+    check('video: screenshot saved', made.length === 1 && statSync(`${pictures}\\${made[0]}`).size > 1000, made.join());
+    made.forEach((f) => rmSync(`${pictures}\\${f}`));
+
+    await p.press('Mini player');
+    await sleep(900);
+    const small = await p.evaluate('[innerWidth, innerHeight]');
+    check('video: mini player', small[0] === 400 && Math.abs(small[1] - 225) <= 1, small.join('x'));
+    await shot('video-mini');
+    await p.press('Leave mini player');
+    await sleep(700);
+    check('video: back from mini', (await p.evaluate('innerWidth')) > 900, await p.evaluate('innerWidth'));
+
+    const track = await p.box('.track');
+    await p.drag([track.x + track.w * 0.2, track.y + 12], [track.x + track.w * 0.5, track.y + 12]);
+    await sleep(500);
+    const at = await get('time-pos', 'double');
+    check('video: drag to seek', at > 28 && at < 33, at?.toFixed(1));
+
+    await stop();
+    await p.press('Next');
+    await p.waitFor(`document.querySelector('header')?.textContent.trim().startsWith('02 short')`);
+    await sleep(600);
+    check('video: next file plays', !(await get('pause', 'flag')) && (await get('path', 'string')).endsWith('02 short.mp4'));
+    await p.press('Previous');
+    await sleep(1200);
+    const resumed = await get('time-pos', 'double');
+    check('video: resumes where it stopped', resumed > 28 && resumed < 36, resumed?.toFixed(1));
+    finish(p, 'video');
+    return p;
+  },
+
+  async image() {
+    for (const f of readdirSync('fixtures/images')) copyFileSync(`fixtures/images/${f}`, `${work}/${f}`);
+    const p = await open(`${work}/IMG_2042.jpg`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    check('image: only image engine loaded', (await p.evaluate(`performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /pdf|Video/i.test(n)).join()`)) === '');
+    const count = await p.evaluate(`document.querySelectorAll('.strip button').length`);
+    check('image: filmstrip', count >= 9, `${count} shown`);
+    await p.key('ArrowRight');
+    await p.waitFor(`document.querySelector('header')?.textContent.includes('IMG_2043')`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth === 4000`);
+    check('image: next with arrow key', true);
+    const percent = async () => parseInt(await p.text('.percent'));
+    const fit = await percent();
+    await p.press('Zoom in');
+    check('image: zoom in', (await percent()) > fit, `${fit}% to ${await percent()}%`);
+    await p.key('1');
+    await sleep(100);
+    check('image: actual size', (await percent()) === 100);
+    await p.key('0');
+    await p.press('Rotate');
+    await sleep(200);
+    check('image: rotate keeps it inside', (await percent()) < fit, `${await percent()}%`);
+    if (!(await p.evaluate(`!!document.querySelector('aside')`))) await p.press('Photo details');
+    await sleep(500);
+    check('image: details', /4000/.test(await p.text('.middle')), (await p.text('aside')) ?? '');
+    await sleep(500);
+    await shot('image');
+
+    await p.click('[aria-label="script.svg"]').catch(() => {});
+    if (!(await p.text('header')).startsWith('script')) {
+      for (let i = 0; i < 12 && !(await p.text('header')).startsWith('script'); i++) { await p.key('ArrowRight'); await sleep(120); }
+    }
+    check('image: svg script never runs', (await p.evaluate('window.pwned === undefined')) && (await p.evaluate(`document.querySelector('.edit').disabled`)));
+    for (let i = 0; i < 12 && !(await p.text('header')).startsWith('broken'); i++) { await p.key('ArrowRight'); await sleep(120); }
+    await p.waitFor(`document.querySelector('.broken')`, 4000).then(() => check('image: broken file explained', true), () => check('image: broken file explained', false));
+
+    copyFileSync(`${work}/small.bmp`, `${work}/000 bin me.bmp`);
+    const q = await open(`${work}/000 bin me.bmp`);
+    await q.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    await q.press('Delete');
+    await sleep(200);
+    check('image: delete asks first', existsSync(`${work}/000 bin me.bmp`) && (await q.evaluate(`!!document.querySelector('dialog[open]')`)));
+    await q.evaluate(`[...document.querySelectorAll('dialog[open] button')].map((b) => b.textContent).join()`).then((t) => check('image: delete choices', t.length > 0, t));
+    await q.evaluate(`[...document.querySelectorAll('dialog[open] button')].at(-1).click()`);
+    await sleep(900);
+    check('image: deleted, next one shown', !existsSync(`${work}/000 bin me.bmp`) && !(await q.text('header')).startsWith('000'), await q.text('header'));
+    finish(p, 'image');
+    finish(q, 'image delete');
+    return p;
+  },
+
+  async edit() {
+    copyFileSync('fixtures/images/IMG_2042.jpg', `${work}/edit me.jpg`);
+    const size = statSync(`${work}/edit me.jpg`).size;
+    const p = await open(`${work}/edit me.jpg`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    await p.click('.edit');
+    await p.waitFor(`document.querySelector('.crop')`);
+    await p.button('1:1');
+    await sleep(150);
+    const crop = await p.box('.crop');
+    check('edit: 1:1 crop', Math.abs(crop.w - crop.h) < 1.5, `${crop.w.toFixed()}x${crop.h.toFixed()}`);
+    const corner = await p.box('.handle', 3);
+    await p.drag([corner.x + corner.w / 2, corner.y + corner.h / 2], [corner.x - 100, corner.y - 100]);
+    const after = await p.box('.crop');
+    check('edit: crop handle keeps shape', after.w < crop.w - 40 && Math.abs(after.w - after.h) < 1.5, `${after.w.toFixed()}x${after.h.toFixed()}`);
+    const slider = await p.box('input[type=range]');
+    await p.drag([slider.x + slider.w / 2, slider.y + slider.h / 2], [slider.x + slider.w * 0.7, slider.y + slider.h / 2]);
+    await p.evaluate(`document.activeElement.blur()`);
+    await shot('edit');
+    await p.button('Save a copy');
+    check('edit: save dialog', (await win('accept')) === 'accepted');
+    await p.waitFor(`/saved/i.test(document.querySelector('[role=status]')?.textContent ?? '')`, 20000);
+    const made = readdirSync(work).filter((f) => f.startsWith('edit me') && f !== 'edit me.jpg');
+    check('edit: copy written, original untouched', made.length === 1 && statSync(`${work}/edit me.jpg`).size === size, made.join());
+    const probe = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', `${work}/${made[0]}`]);
+    const [w, h] = probe.stdout.trim().split(',').map(Number);
+    check('edit: copy is the cropped square', w === h && w > 300, `${w}x${h}`);
+    finish(p, 'edit');
+    return p;
+  },
+
+  async pdf() {
+    copyFileSync('fixtures/pdf/Lab 05 report.pdf', `${work}/Lab 05 report.pdf`);
+    copyFileSync('fixtures/pdf/locked.pdf', `${work}/locked.pdf`);
+    const original = readFileSync(`${work}/Lab 05 report.pdf`);
+    const p = await open(`${work}/Lab 05 report.pdf`);
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    check('pdf: page count', (await p.text('.count')) === 'Page 1 of 9', await p.text('.count'));
+    await sleep(300);
+    await shot('pdf-open');
+
+    // Highlight by dragging over a line of text
+    await p.button('Highlight');
+    const line = await p.box('.textLayer span', 1);
+    await p.drag([line.x + 2, line.y + line.h / 2], [line.x + line.w - 4, line.y + line.h / 2]);
+    await p.waitFor(`document.querySelectorAll('.under path').length > 0`);
+    const strip = await p.box('.under path');
+    check('pdf: highlight covers the line', Math.abs(strip.x - line.x) < 12 && strip.w > line.w * 0.9 && Math.abs(strip.y - line.y) < 6, JSON.stringify(strip));
+
+    const pg = await p.box('.page');
+    const view = await p.evaluate('innerHeight');
+    await p.button('Draw');
+    await p.drag([pg.x + 80, view - 230], [pg.x + 260, view - 190], 14);
+    check('pdf: draw', (await p.evaluate(`document.querySelectorAll('.over .mark polyline').length`)) >= 1);
+
+    await p.button('Add text');
+    const spot = [pg.x + 300, view - 120];
+    await p.mouse('mousePressed', ...spot);
+    await p.mouse('mouseReleased', ...spot);
+    await p.waitFor(`document.activeElement?.tagName === 'TEXTAREA'`);
+    await p.send('Input.insertText', { text: 'Checked by lab partner' });
+    await p.key('Escape');
+    await p.waitFor(`[...document.querySelectorAll('.over text')].some((t) => t.textContent === 'Checked by lab partner')`);
+    check('pdf: add text', true);
+    await p.key('Escape');
+
+    await p.button('Sign');
+    const pad = await p.box('svg.pad');
+    await p.drag([pad.x + 60, pad.y + 100], [pad.x + 200, pad.y + 50], 12);
+    await p.drag([pad.x + 200, pad.y + 60], [pad.x + 330, pad.y + 110], 12);
+    await shot('pdf-sign');
+    await p.button('Place on page');
+    await sleep(150);
+    const at = [pg.x + 420, view - 190];
+    await p.mouse('mousePressed', ...at);
+    await p.mouse('mouseReleased', ...at);
+    await p.waitFor(`document.querySelector('circle.corner')`);
+    check('pdf: signature placed and selected', true);
+    await shot('pdf');
+
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))`);
+    await sleep(100);
+    check('pdf: undo', (await p.evaluate(`document.querySelectorAll('.over .mark').length`)) === 2);
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }))`);
+    await sleep(100);
+    check('pdf: redo', (await p.evaluate(`document.querySelectorAll('.over .mark').length`)) === 3);
+
+    await p.press('Search in document');
+    await p.waitFor(`document.activeElement?.placeholder === 'Search'`);
+    await p.send('Input.insertText', { text: 'section 7' });
+    await p.waitFor(`/of 2/.test(document.querySelector('.search output')?.textContent)`);
+    await p.key('Enter');
+    await p.waitFor(`document.querySelector('.hit.now')`, 4000);
+    await sleep(400);
+    check('pdf: search', (await p.text('.count')) === 'Page 7 of 9', `${await p.text('.search output')}, ${await p.text('.count')}`);
+    await p.key('Escape');
+
+    // Form on page 2
+    await p.evaluate(`document.querySelectorAll('nav .item')[0]; document.querySelector('.area').scrollTop = 0`);
+    await sleep(200);
+    await p.evaluate(`document.querySelector('nav .list').scrollTop = 0`);
+    await sleep(500);
+    const second = await p.box('[aria-label="Page 2"]');
+    await p.mouse('mousePressed', second.x + 40, second.y + 40);
+    await p.mouse('mouseReleased', second.x + 40, second.y + 40);
+    await p.waitFor(`document.querySelector('.annotationLayer input[type=text], .annotationLayer textarea')`);
+    await p.evaluate(`document.querySelector('.annotationLayer input[type=text]').scrollIntoView({ block: 'center' })`);
+    await sleep(400);
+    await p.click('.annotationLayer input[type=text]');
+    await p.send('Input.insertText', { text: 'Ayesha Khan' });
+    await p.click('.annotationLayer input[type=checkbox]');
+    await sleep(200);
+    await shot('pdf-form');
+
+    // Reorder: page 2 goes above page 1
+    const a = await p.box('[aria-label="Page 2"]');
+    await p.drag([a.x + 40, a.y + 60], [a.x + 40, a.y - 150], 10);
+    await sleep(500);
+    check('pdf: drag page to a new place', (await p.text('.count')) === 'Page 1 of 9', await p.text('.count'));
+    await p.press('Rotate page');
+    await sleep(500);
+    const turned = await p.box('.page');
+    check('pdf: rotate page', turned.w > turned.h, `${turned.w.toFixed()}x${turned.h.toFixed()}`);
+    check('pdf: marked as edited', (await p.text('header')).endsWith('edited'), await p.text('header'));
+
+    await p.button('Save');
+    await p.button('Save a copy');
+    check('pdf: save dialog', (await win('accept')) === 'accepted');
+    await p.waitFor(`/^(Saved|Could)/.test(document.querySelector('[role=status]')?.textContent ?? '')`, 20000);
+    const copy = `${work}/Lab 05 report copy.pdf`;
+    check('pdf: copy saved, original untouched', existsSync(copy) && readFileSync(`${work}/Lab 05 report.pdf`).equals(original), await p.text('[role=status]'));
+    if (existsSync(copy)) {
+      const doc = await PDFDocument.load(readFileSync(copy));
+      const kinds = (n) => (doc.getPage(n).node.Annots()?.asArray() ?? []).map((r) => doc.context.lookup(r).get(PDFName.of('Subtype'))?.asString());
+      check('pdf: saved marks', ['/Highlight', '/Ink', '/FreeText'].every((k) => kinds(1).includes(k)), kinds(1).join(' '));
+      check('pdf: saved order and rotation', doc.getPageCount() === 9 && doc.getPage(0).getRotation().angle === 90);
+      check('pdf: saved form', doc.getForm().getTextField('name').getText() === 'Ayesha Khan' && doc.getForm().getCheckBox('submitted').isChecked());
+    }
+    check('pdf: nothing left behind', !readdirSync(work).some((f) => /tmp|temp|part/i.test(f)), readdirSync(work).filter((f) => /pdf|tmp/i.test(f)).join());
+
+    // Unsaved changes stop the window from closing
+    await p.press('Rotate page');
+    await p.press('Close');
+    await p.waitFor(`document.querySelector('dialog[open]')?.textContent.includes('Save your changes?')`);
+    check('pdf: warns on close', true);
+    await shot('pdf-close');
+    await p.key('Escape');
+    await sleep(300);
+    check('pdf: stays open after Escape', (await pages()).some((t) => t.id === p.page.id));
+    finish(p, 'pdf');
+
+    const l = await open(`${work}/locked.pdf`);
+    await l.waitFor(`document.querySelector('input[type=password]')`);
+    await l.click('input[type=password]');
+    await l.send('Input.insertText', { text: 'wrong' });
+    await l.key('Enter');
+    await l.waitFor(`document.body.textContent.includes('did not work')`);
+    await l.send('Input.insertText', { text: 'open' });
+    await l.key('Enter');
+    await l.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    check('pdf: locked file opens with its password', true);
+    finish(l, 'pdf locked');
+    return p;
+  },
+};
+
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(tests);
+for (const name of wanted) {
+  const started = Date.now();
+  try {
+    await tests[name]();
+  } catch (e) {
+    check(`${name}: run`, false, e.stack?.split('\n').slice(0, 1).concat(e.stack.split('\n').filter((l) => l.includes('test-app'))).join(' '));
+    if (app) await shot(`${name}-failed`).catch(() => {});
+  }
+  console.log(`     ${basename(name)} took ${((Date.now() - started) / 1000).toFixed(1)} s`);
+}
+console.log(failed ? `${failed} failed` : 'all passed');
+app?.kill();
+process.exitCode = failed ? 1 : 0;
+setTimeout(() => process.exit(), 500);
