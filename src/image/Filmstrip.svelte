@@ -12,9 +12,13 @@
   const first = $derived(Math.max(0, Math.floor(left / CELL) - 3));
   const visible = $derived(paths.slice(first, first + Math.ceil(width / CELL) + 6));
 
+  // Gliding there on opening would load every thumbnail on the way
+  let settled = false;
   $effect(() => {
     const i = paths.indexOf(current);
-    if (strip && i >= 0) strip.scrollTo({ left: i * CELL - (width - CELL) / 2, behavior: 'smooth' });
+    if (!strip || !width || i < 0) return;
+    strip.scrollTo({ left: i * CELL - (width - CELL) / 2, behavior: settled ? 'smooth' : 'instant' });
+    settled = true;
   });
 </script>
 

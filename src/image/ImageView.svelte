@@ -3,7 +3,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { deleteFile, extOf, fileUrl, folderOf, nameOf, readableSize, siblings, type OpenFile } from '../lib/file';
+  import { deleteFile, extOf, fileUrl, folderOf, nameOf, nowShowing, readableSize, siblings, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
@@ -26,6 +26,7 @@
   let editing = $state(false);
   let turns = $state(0);
   let flipped = $state(false);
+  let full = $state(false);
   let zoom = $state<number | null>(null); // CSS px per image px, null means fit
   let pan = $state({ x: 0, y: 0 });
   let stage = $state({ w: 0, h: 0 });
@@ -39,7 +40,7 @@
   const fit = $derived.by(() => {
     if (!size || !stage.w) return 1;
     const [w, h] = sideways ? [size.h, size.w] : [size.w, size.h];
-    const room = Math.min((stage.w * 0.92) / w, Math.max(80, stage.h - 152) / h);
+    const room = full ? Math.min(stage.w / w, stage.h / h) : Math.min((stage.w * 0.92) / w, Math.max(80, stage.h - 152) / h);
     return vector ? room : Math.min(room, 1 / devicePixelRatio);
   });
   const scale = $derived(zoom ?? fit);
@@ -53,12 +54,30 @@
   });
   $effect(() => localStorage.setItem('details', details ? 'on' : 'off'));
 
-  const refresh = async () => { paths = (await siblings(path)).paths; };
-  onMount(() => { refresh(); });
+  async function refresh() {
+    const folder = await siblings(path);
+    paths = folder.paths;
+    // The same name may have been typed in another case
+    if (path.toLowerCase() === paths[folder.index].toLowerCase()) path = paths[folder.index];
+  }
+  onMount(() => {
+    refresh();
+    // The file may have changed since it was first opened
+    const stops = [
+      win.listen('reopened', () => { broken = false; version++; refresh(); }),
+      win.onResized(async () => { full = await win.isFullscreen(); }),
+    ];
+    return () => stops.forEach((s) => s.then((stop) => stop()));
+  });
+  async function toggleFull() {
+    full = !(await win.isFullscreen());
+    await win.setFullscreen(full);
+  }
 
   function show(next: string) {
     if (next === path) return;
     path = next;
+    nowShowing(next);
     size = null;
     broken = false;
     zoom = null;
@@ -149,10 +168,15 @@
       '+': () => zoomTo(scale * 1.25), '=': () => zoomTo(scale * 1.25), '-': () => zoomTo(scale / 1.25),
       '0': toFit, '1': () => zoomTo(1 / devicePixelRatio),
       r: rotate, f: flip, i: () => (details = !details), Delete: remove,
-      e: () => { if (canEdit) editing = true; },
+      e: startEdit, F11: toggleFull, Escape: () => { if (full) toggleFull(); },
     };
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (run) { e.preventDefault(); run(); }
+  }
+  async function startEdit() {
+    if (!canEdit) return;
+    if (full) await toggleFull();
+    editing = true;
   }
   const canEdit = $derived(!vector && !broken && size !== null);
 </script>
@@ -162,7 +186,7 @@
 {#if editing && size}
   <EditView {path} width={size.w} height={size.h} turns={((turns % 4) + 4) % 4} {flipped} oncancel={() => (editing = false)} onsaved={saved} />
 {:else}
-  <TitleBar name={nameOf(path)} detail={paths.length ? `${index + 1} of ${paths.length}` : ''} />
+  {#if !full}<TitleBar name={nameOf(path)} detail={paths.length ? `${index + 1} of ${paths.length}` : ''} />{/if}
   <div class="middle">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class={['stage', { grab: grab !== null, big: scale > fit }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
@@ -171,17 +195,17 @@
         <p class="broken">This image could not be read. The file may be damaged.</p>
       {:else}
         <!-- An img element never runs scripts inside an SVG -->
-        <img class="photo" src={fileUrl(path)} alt={nameOf(path)} draggable="false"
+        <img class="photo" src="{fileUrl(path)}?v={version}" alt={nameOf(path)} draggable="false"
           onload={(e) => { const i = e.currentTarget as HTMLImageElement; size = { w: i.naturalWidth || 300, h: i.naturalHeight || 300 }; }}
           onerror={() => (broken = true)}
           style:width="{(size?.w ?? 0) * scale}px" style:height="{(size?.h ?? 0) * scale}px"
-          style:visibility={size ? 'visible' : 'hidden'} style:border-radius={zoom === null ? '10px' : '0'}
+          style:visibility={size ? 'visible' : 'hidden'} style:border-radius={zoom === null && !full ? '10px' : '0'}
           style:image-rendering={percent >= 300 && !vector ? 'pixelated' : 'auto'}
           style:transform="translate(-50%, -50%) translate({pan.x}px, {pan.y}px) scaleX({flipped ? -1 : 1}) rotate({turns * 90}deg)" />
       {/if}
     </div>
-    <div class="tools glass">
-      <button class="edit" disabled={!canEdit} title={vector ? 'SVG files cannot be edited' : 'Edit (E)'} onclick={() => (editing = true)}><Icon name="crop" />Edit</button>
+    {#if !full}<div class="tools glass">
+      <button class="edit" disabled={!canEdit} title={vector ? 'SVG files cannot be edited' : 'Edit (E)'} onclick={startEdit}><Icon name="crop" />Edit</button>
       <button class="icon-btn" aria-label="Rotate" title="Rotate (R)" onclick={rotate}><Icon name="rotate" /></button>
       <button class="icon-btn" aria-label="Flip" title="Flip (F)" onclick={flip}><Icon name="flip" /></button>
       <button class="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onclick={() => zoomTo(scale / 1.25)}><Icon name="minus" /></button>
@@ -189,8 +213,8 @@
       <button class="icon-btn" aria-label="Zoom in" title="Zoom in (+)" onclick={() => zoomTo(scale * 1.25)}><Icon name="plus" /></button>
       <button class={['icon-btn', { on: details }]} aria-label="Photo details" aria-pressed={details} title="Details (I)" onclick={() => (details = !details)}><Icon name="info" /></button>
       <button class="icon-btn" aria-label="Delete" title="Delete (Del)" onclick={remove}><Icon name="trash" /></button>
-    </div>
-    {#if details}
+    </div>{/if}
+    {#if details && !full}
       <aside>
         <h2>Details</h2>
         <dl>
@@ -202,7 +226,7 @@
       </aside>
     {/if}
   </div>
-  <Filmstrip {paths} current={path} {version} onpick={show} />
+  {#if !full}<Filmstrip {paths} current={path} {version} onpick={show} />{/if}
 {/if}
 <Dialog bind:this={dialog} />
 <Toast bind:this={toast} />

@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily ...]
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -406,6 +406,108 @@ const tests = {
     await p.waitFor(`/of 1$/.test(document.querySelector('.search output')?.textContent)`, 20000);
     console.log(`     searched 300 pages in ${Date.now() - search} ms`);
     finish(p, 'long');
+  },
+
+  /** Small things people do without thinking. */
+  async daily() {
+    const odd = `${work}/100% [odd] #1 & caf\u00e9`;
+    mkdirSync(odd);
+    copyFileSync('fixtures/video/02 short.mp4', `${odd}/clip #1 50%.mp4`);
+    copyFileSync('fixtures/images/IMG_2042.jpg', `${odd}/photo #2 [x].jpg`);
+    copyFileSync('fixtures/images/small.bmp', `${odd}/\u062a\u0635\u0648\u06cc\u0631.bmp`);
+    copyFileSync('fixtures/pdf/Lab 05 report.pdf', `${odd}/report #3 50%.pdf`);
+    const has = (p, label) => p.evaluate(`!!document.querySelector('[aria-label="${label}"]')`);
+    const status = (p) => p.text('.wrap[role=status] span');
+
+    const v = await open(`${odd}/clip #1 50%.mp4`);
+    await v.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    await v.press('Mute');
+    await v.waitFor(`document.querySelector('[aria-label="Unmute"]')`);
+    await v.key(' ');
+    await sleep(300);
+    check('daily: Space pauses after a click on Mute', (await has(v, 'Play')) && (await has(v, 'Unmute')));
+    await v.key('c');
+    await sleep(200);
+    check('daily: subtitle key answers', /subtitles/i.test(await v.evaluate('document.body.textContent')));
+    await v.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))`);
+    await v.press('Play');
+    await sleep(2200);
+    check('daily: video stops at its end', (await has(v, 'Play')) && (await v.text('#time')) !== '0:00', await v.text('#time'));
+    await v.press('Play');
+    await sleep(1200);
+    check('daily: Play starts it again', (await has(v, 'Pause')) && parseInt((await v.text('#time')).split(':').pop()) < 5, await v.text('#time'));
+    finish(v, 'daily video');
+
+    const i = await open(`${odd}/photo #2 [x].jpg`);
+    await i.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0 && document.querySelectorAll('.strip button').length === 2`);
+    await i.key('r');
+    await i.key('e');
+    await i.waitFor(`document.querySelector('.crop')`);
+    await i.button('Cancel');
+    await i.waitFor(`document.querySelector('.strip')`, 1500).then(() => check('daily: leaving the editor unchanged asks nothing', true), () => check('daily: leaving the editor unchanged asks nothing', false));
+    const wide = await i.evaluate('innerWidth');
+    await i.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'F11' }))`);
+    await sleep(900);
+    check('daily: photo in full screen', (await i.evaluate('innerWidth')) > wide && !(await i.evaluate(`!!document.querySelector('header, .strip, .tools')`)));
+    await shot('image-full');
+    await i.key('Escape');
+    await i.waitFor(`document.querySelector('.strip')`);
+    await i.key('ArrowRight');
+    await i.waitFor(`document.querySelector('img.photo')?.naturalWidth === 640`);
+    check('daily: names with signs and Urdu work', true);
+    const photos = (await pages()).length;
+    const here = await i.text('header');
+    spawn(exe, [resolve(`${odd}/\u062a\u0635\u0648\u06cc\u0631.bmp`)], { env });
+    await sleep(1500);
+    check('daily: a photo reached with the arrows is not opened twice', (await pages()).length === photos, here);
+    finish(i, 'daily image');
+
+    const p = await open(`${odd}/report #3 50%.pdf`);
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    const top = () => p.evaluate(`Math.round(document.querySelector('.area').scrollTop)`);
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))`);
+    const line = await top();
+    await p.key(' ');
+    check('daily: arrow and Space scroll a PDF', line === 60 && (await top()) > 300, `${line}, ${await top()}`);
+
+    // A newer version on disk shows up when the file is opened again
+    const count = (await pages()).length;
+    copyFileSync('fixtures/pdf/appendix.pdf', `${odd}/report #3 50%.pdf`);
+    spawn(exe, [resolve(`${odd}/report #3 50%.pdf`)], { env });
+    await p.waitFor(`document.querySelector('.count')?.textContent !== 'Page 1 of 9' && document.querySelectorAll('.textLayer span').length > 0 && !/of [09]$/.test(document.querySelector('.count').textContent)`, 6000).catch(() => {});
+    check('daily: opening again shows the newer file in the same window', (await pages()).length === count && !/of 9/.test(await p.text('.count')), await p.text('.count'));
+
+    await p.button('Add text');
+    const sheet = await p.box('.page');
+    const type = async (x, y, text) => {
+      await p.mouse('mousePressed', x, y);
+      await p.mouse('mouseReleased', x, y);
+      await p.waitFor(`document.activeElement?.tagName === 'TEXTAREA'`);
+      await p.send('Input.insertText', { text });
+    };
+    await type(sheet.x + 120, 400, 'typed, then scrolled away');
+    await p.evaluate(`document.querySelector('.area').scrollTop = 1e6`);
+    await sleep(500);
+    await p.evaluate(`document.querySelector('.area').scrollTop = 0`);
+    await sleep(700);
+    check('daily: text survives scrolling away', await p.evaluate(`[...document.querySelectorAll('.over text')].map((t) => t.textContent).concat([...document.querySelectorAll('textarea')].map((t) => t.value)).includes('typed, then scrolled away')`));
+    await p.evaluate(`document.activeElement?.blur()`);
+    await sleep(150);
+    await type(sheet.x + 120, 480, 'typed, then closed');
+    await p.evaluate(`void __TAURI_INTERNALS__.invoke('plugin:window|close', { label: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    await p.waitFor(`document.querySelector('dialog[open]')`, 2500).then(() => check('daily: closing while typing asks to save', true), () => check('daily: closing while typing asks to save', false));
+    await p.key('Escape');
+    finish(p, 'daily pdf');
+
+    spawn(exe, [resolve('package.json')], { env });
+    const e = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
+    seen.add(e.page.id);
+    e.text = (selector) => e.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
+    await e.waitFor(`document.querySelector('.wrap[role=status] span')`, 3000).catch(() => {});
+    check('daily: starting with an unsupported file says so', /package\.json/.test((await status(e)) ?? ''), await status(e));
+    finish(e, 'daily empty');
+    const places = (await win('info')).split(/\r?\n/).map((l) => l.match(/(-?\d+,-?\d+) \d+x/)?.[1]).filter(Boolean);
+    check('daily: no window hides another', new Set(places).size === places.length, places.join(' ; '));
   },
 
   async locked() {

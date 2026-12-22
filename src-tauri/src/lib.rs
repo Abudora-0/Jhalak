@@ -9,17 +9,18 @@ mod windows_open;
 use files::Kind;
 use std::path::Path;
 use tauri::http::{Request, Response};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WindowEvent};
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
 fn open_from_args(app: &AppHandle, args: &[String], cwd: &Path) {
-    let files: Vec<_> = args
-        .iter()
-        .skip(1)
-        .filter_map(|arg| windows_open::describe(cwd.join(arg)))
-        .collect();
+    let paths: Vec<_> = args.iter().skip(1).map(|arg| cwd.join(arg)).collect();
+    let files: Vec<_> = paths.iter().cloned().filter_map(windows_open::describe).collect();
 
     if files.is_empty() {
-        let _ = windows_open::open(app, None);
+        let _ = match paths.first() {
+            Some(path) => windows_open::refuse(app, path),
+            None => windows_open::open(app, None),
+        };
     }
     for file in files {
         let _ = windows_open::open(app, Some(file));
@@ -50,6 +51,9 @@ fn thumb(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
 }
 
 pub fn run() {
+    // A second launch hands its file to the first one, which may then come to the front
+    let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // Building a window inside this callback can deadlock on Windows
@@ -63,10 +67,12 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(thumb(&app, request)));
         })
         .manage(windows_open::Windows::default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } => {
                 let _ = sizes::save(window, windows_open::kind_in(window));
             }
+            WindowEvent::Destroyed => window.state::<windows_open::Windows>().forget(window.label()),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             files::delete_file,
@@ -78,6 +84,7 @@ pub fn run() {
             pdf::unicode_font,
             pdf::write_pdf,
             windows_open::current_file,
+            windows_open::now_showing,
             windows_open::open_files,
         ])
         .setup(|app| {

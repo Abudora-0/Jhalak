@@ -147,7 +147,7 @@
     (doc.proxy.annotationStorage as { onSetModified: (() => void) | null }).onSetModified = () => { formsChanged = true; };
     if (doc.locked && source > 0) throw new Error(`${nameOf(path)} is protected against changes, so it cannot be merged.`);
     docs = [...docs, doc];
-    measure(doc, source);
+    measure(doc, source).catch(() => {}); // the window may close first
     return Array.from({ length: doc.proxy.numPages }, (_, index) => ({ id: crypto.randomUUID(), source, index, turn: 0, marks: [] }));
   }
   /** Learns the size of every page in the background, then lays them out once. */
@@ -177,10 +177,21 @@
       }
     })();
     const unlisten = win.onCloseRequested(async (e) => { if (!(await mayLeave())) e.preventDefault(); });
-    return () => { unlisten.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
+    // A newer version on disk replaces what is shown, but never unsaved work
+    const relisten = win.listen('reopened', async () => {
+      finishTyping();
+      if (dirty || saving || !docs.length) return;
+      const [now, old] = [await readBytes(file.path), docs[0].bytes];
+      if (!dirty && (now.length !== old.length || now.some((b, i) => b !== old[i]))) onswitch(file.path);
+    });
+    return () => { unlisten.then((stop) => stop()); relisten.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
   });
 
+  /** Text and form fields hand over what was typed when they lose the focus. */
+  const finishTyping = () => (document.activeElement as HTMLElement | null)?.blur();
+
   async function mayLeave(): Promise<boolean> {
+    finishTyping();
     if (!dirty) return true;
     const answer = await dialog.open({
       title: 'Save your changes?', body: `${nameOf(saveTo ?? file.path)} has changes that are not saved.`,
@@ -246,6 +257,7 @@
       commit([...pages.slice(0, after + 1), ...extra, ...pages.slice(after + 1)]);
       await tick();
       go(after + 1);
+      if (searching) readTexts();
       toast.show(`Added ${extra.length} ${extra.length === 1 ? 'page' : 'pages'}`);
     } catch (e) {
       toast.show(e instanceof Error ? e.message : String(e), true);
@@ -291,11 +303,19 @@
     searching = true;
     await tick();
     searchBox?.select();
+    await readTexts();
+  }
+  async function readTexts() {
+    const found: typeof texts = {};
+    let shown = performance.now();
     for (const p of pages) {
       if (texts[key(p)]) continue;
       const content = await (await docs[p.source].proxy.getPage(p.index + 1)).getTextContent();
-      texts = { ...texts, [key(p)]: indexPage(content.items.filter((i) => 'str' in i)) };
+      found[key(p)] = indexPage(content.items.filter((i) => 'str' in i));
+      // Every update searches all pages again, so long files get a few a second
+      if (performance.now() - shown > 300) { texts = { ...texts, ...found }; shown = performance.now(); }
     }
+    texts = { ...texts, ...found };
   }
   function goToHit(n: number) {
     if (!matches.length) return;
@@ -314,7 +334,7 @@
 
   async function save(): Promise<boolean> {
     if (saving || !canEdit) return false;
-    (document.activeElement as HTMLElement | null)?.blur();
+    finishTyping();
     let dest = saveTo;
     if (!dest) {
       const answer = await dialog.open({
@@ -352,6 +372,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
     const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
@@ -366,6 +387,10 @@
     } else if (typing) return;
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeSelected();
     else {
+      const onButton = (e.target as HTMLElement).matches?.('button, a');
+      const page = areaH * 0.9;
+      const by = { ArrowDown: [0, 60], ArrowUp: [0, -60], ArrowRight: [60, 0], ArrowLeft: [-60, 0], ' ': [0, e.shiftKey ? -page : page] }[e.key];
+      if (by && !e.altKey && !(e.key === ' ' && onButton)) { e.preventDefault(); area?.scrollBy(by[0], by[1]); }
       const to = { PageDown: current + 1, PageUp: current - 1, Home: 0, End: pages.length - 1 }[e.key];
       if (to !== undefined) { e.preventDefault(); go(Math.min(pages.length - 1, Math.max(0, to))); }
     }

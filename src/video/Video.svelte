@@ -4,7 +4,7 @@
   import { open as pickFile } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import { command, init, listenEvents, observeProperties, setProperty } from 'tauri-plugin-libmpv-api';
-  import { nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
+  import { nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
@@ -38,6 +38,8 @@
   let chapters = $state.raw<Chapter[]>([]);
   let shape = $state({ w: 0, h: 0, codec: '' });
   let loaded = $state(false);
+  let atEnd = $state(false);
+  let replay = false;
   let failure = $state('');
 
   let playlist = $state(false);
@@ -56,7 +58,13 @@
   const quality = $derived(shape.w ? describe(shape.w, shape.h, shape.codec) : '');
 
   const set = (name: string, value: string | number | boolean) => setProperty(name, value).catch((e) => toast.show(String(e), true));
-  const toggle = () => set('pause', !paused);
+  function toggle() {
+    if (paused && atEnd) {
+      // mpv pauses again if it is told to play before it has left the end
+      replay = true;
+      seek(0);
+    } else set('pause', !paused);
+  }
 
   // Subtitles move up while the controls cover the bottom of the picture
   $effect(() => { if (loaded) set('sub-pos', visible && !mini ? Math.round(100 - (150 / innerHeight) * 100) : 100); });
@@ -70,7 +78,11 @@
       case 'speed': speed = data as number; break;
       case 'volume': volume = Math.round(data as number); localStorage.setItem('volume', String(volume)); break;
       case 'mute': muted = data as boolean; break;
-      case 'eof-reached': if (data) ended(); break;
+      case 'eof-reached':
+        atEnd = !!data;
+        if (atEnd) ended();
+        else if (replay) { replay = false; set('pause', false); }
+        break;
       case 'track-list': tracks = (data as Track[] | null) ?? []; break;
       case 'chapter-list': chapters = (data as Chapter[] | null) ?? []; break;
       case 'video-params/w': shape.w = (data as number | null) ?? 0; break;
@@ -85,10 +97,16 @@
     loaded = false;
     failure = '';
     time = duration = cached = 0;
+    atEnd = false;
     win.setTitle(nameOf(next));
-    await setProperty('start', String(recall(next)));
-    await command('loadfile', [next]);
-    await setProperty('pause', false);
+    nowShowing(next);
+    try {
+      await setProperty('start', String(recall(next)));
+      await command('loadfile', [next]);
+      await setProperty('pause', false);
+    } catch (e) {
+      failure = `This video could not be opened. ${e}`;
+    }
   }
   const keepPlace = () => { if (loaded && duration) remember(path, time, duration); };
   function ended() {
@@ -122,7 +140,10 @@
           observedProperties: observed,
         });
         await load(file.path);
-        paths = (await siblings(file.path)).paths;
+        const folder = await siblings(file.path);
+        paths = folder.paths;
+        // The same name may have been typed in another case
+        if (path === file.path) path = paths[folder.index];
       } catch (e) {
         failure = `The video engine could not start. ${e}`;
       }
@@ -152,6 +173,18 @@
     volume = Math.max(0, Math.min(100, Math.round(v)));
     if (muted) set('mute', false);
     set('volume', volume);
+  }
+
+  function nextSubtitle() {
+    const at = subs.findIndex((t) => t.selected) + 1;
+    set('sid', subs[at] ? String(subs[at].id) : 'no');
+    toast.show(subs[at] ? `Subtitles: ${trackName(subs[at], at + 1)}` : subs.length ? 'Subtitles off' : 'This video has no subtitles');
+  }
+  function nextAudio() {
+    if (audio.length < 2) return toast.show(audio.length ? 'This video has one audio track' : 'This video has no audio');
+    const at = (audio.findIndex((t) => t.selected) + 1) % audio.length;
+    set('aid', String(audio[at].id));
+    toast.show(`Audio: ${trackName(audio[at], at + 1)}`);
   }
 
   async function addSubtitle(chosen: string) {
@@ -221,15 +254,15 @@
     if (e.ctrlKey || e.altKey) return;
     wake();
     const el = e.target as HTMLElement;
-    const onControl = el.matches?.('button, input, [role="slider"]');
-    if (onControl && (e.key === ' ' || e.key === 'Enter')) return;
+    if (el.matches?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (el.matches?.('input') && e.key.startsWith('Arrow')) return;
     const keys: Record<string, () => void> = {
       ' ': toggle, k: toggle,
       ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
       ArrowUp: () => setVolume(volume + 5), ArrowDown: () => setVolume(volume - 5), m: () => set('mute', !muted),
       f: toggleFull, F11: toggleFull, i: toggleMini, s: screenshot, p: () => (playlist = !playlist),
       n: () => step(1), b: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1),
-      c: () => command('cycle', ['sub']), a: () => command('cycle', ['audio']),
+      c: nextSubtitle, a: nextAudio,
       '[': () => set('speed', Math.max(0.25, speed - 0.25)), ']': () => set('speed', Math.min(4, speed + 0.25)), Backspace: () => set('speed', 1),
       ',': () => command('frame-back-step'), '.': () => command('frame-step'),
       Home: () => seek(0), End: () => seek(duration - 1),
@@ -269,7 +302,7 @@
         <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
         <button class="icon-btn" aria-label="Next" title="Next (N)" disabled={index < 0 || index >= paths.length - 1} onclick={() => step(1)}><Icon name="next" /></button>
         <button class="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)" onclick={() => set('mute', !muted)}><Icon name={muted || !volume ? 'muted' : 'volume'} /></button>
-        <input class="volume" type="range" min="0" max="100" aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : volume}%" oninput={(e) => setVolume(e.currentTarget.valueAsNumber)} />
+        <input class="volume" type="range" min="0" max="100" aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : volume}%" oninput={(e) => setVolume(e.currentTarget.valueAsNumber)} onpointerup={(e) => e.currentTarget.blur()} />
         <span class="space"></span>
 
         <div class="holder">

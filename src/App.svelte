@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getCurrentWebview } from '@tauri-apps/api/webview';
-  import { currentFile, nameOf, openFiles, pickFiles, type OpenFile } from './lib/file';
+  import { currentFile, nameOf, nowShowing, openFiles, pickFiles, type OpenFile } from './lib/file';
   import Empty from './lib/Empty.svelte';
   import Toast from './lib/Toast.svelte';
   import Tooltip from './lib/Tooltip.svelte';
@@ -21,6 +21,12 @@
       document.documentElement.classList.toggle('video', f?.kind === 'video');
       document.documentElement.classList.toggle('light', f?.kind === 'pdf');
       file = f;
+      // Set when the app was started with a file it cannot show
+      const refused = decodeURIComponent(location.hash.slice(1));
+      if (refused) {
+        history.replaceState(null, '', '/');
+        toast.show(`Jhalak cannot open ${refused}`, true);
+      }
     });
     const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
       dropping = payload.type === 'enter' || payload.type === 'over';
@@ -34,6 +40,17 @@
     return () => { unlisten.then((stop) => stop()); };
   });
 
+  function switchPdf(path: string) {
+    file = { path, name: nameOf(path), kind: 'pdf' };
+    nowShowing(path);
+  }
+
+  // A button that keeps the focus after a mouse click would swallow the next Space
+  function onclick(e: MouseEvent) {
+    const button = (e.target as Element).closest('button');
+    if (e.detail && button && !button.closest('dialog, [role="menu"]')) button.blur();
+  }
+
   async function onkeydown(e: KeyboardEvent) {
     if (e.ctrlKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
@@ -45,7 +62,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} oncontextmenu={(e) => e.preventDefault()} />
+<svelte:window {onkeydown} {onclick} oncontextmenu={(e) => e.preventDefault()} />
 
 <!-- Each view is its own chunk, so a file never loads another type's engine -->
 {#if file === null}
@@ -56,7 +73,7 @@
   {#await import('./image/ImageView.svelte') then { default: View }}<View {file} />{/await}
 {:else if file?.kind === 'pdf'}
   {#await import('./pdf/PdfView.svelte') then { default: View }}
-    {#key file.path}<View {file} onswitch={(path) => (file = { path, name: nameOf(path), kind: 'pdf' })} />{/key}
+    {#key file}<View {file} onswitch={switchPdf} />{/key}
   {/await}
 {/if}
 

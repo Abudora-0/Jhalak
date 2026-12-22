@@ -36,6 +36,28 @@ pub struct Edit {
     matrix: Option<[f32; 12]>,
 }
 
+/// Date, camera and exposure of the original. Its location and its thumbnail, which would
+/// still show what was cropped away, are left out on purpose.
+fn camera_data(raw: Vec<u8>) -> Option<Vec<u8>> {
+    use exif::Tag;
+    const KEEP: [Tag; 14] = [
+        Tag::Make, Tag::Model, Tag::LensModel, Tag::Artist, Tag::Copyright, Tag::DateTimeOriginal,
+        Tag::DateTimeDigitized, Tag::OffsetTimeOriginal, Tag::SubSecTimeOriginal, Tag::ExposureTime,
+        Tag::FNumber, Tag::PhotographicSensitivity, Tag::FocalLength, Tag::FocalLengthIn35mmFilm,
+    ];
+    let data = exif::Reader::new().read_raw(raw).ok()?;
+    let mut writer = exif::experimental::Writer::new();
+    let kept = data.fields().filter(|f| f.ifd_num == exif::In::PRIMARY && KEEP.contains(&f.tag));
+    let mut any = false;
+    for field in kept {
+        writer.push_field(field);
+        any = true;
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    writer.write(&mut out, data.little_endian()).ok()?;
+    any.then(|| out.into_inner())
+}
+
 fn taken(path: &Path) -> Option<String> {
     let file = File::open(path).ok()?;
     let data = exif::Reader::new()
@@ -88,13 +110,22 @@ fn on_white(image: DynamicImage) -> RgbImage {
     })
 }
 
-fn edit_image(path: &Path, edit: &Edit) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
+/// What a saved copy keeps besides the picture.
+struct Extras {
+    profile: Option<Vec<u8>>,
+    exif: Option<Vec<u8>>,
+}
+
+fn edit_image(path: &Path, edit: &Edit) -> Result<(DynamicImage, Extras), String> {
     let mut decoder = ImageReader::open(path)
         .and_then(|r| r.with_guessed_format())
         .map_err(|e| e.to_string())?
         .into_decoder()
         .map_err(|e| e.to_string())?;
-    let profile = decoder.icc_profile().ok().flatten();
+    let extras = Extras {
+        profile: decoder.icc_profile().ok().flatten(),
+        exif: decoder.exif_metadata().ok().flatten().and_then(camera_data),
+    };
     let orientation = decoder.orientation().map_err(|e| e.to_string())?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     image.apply_orientation(orientation);
@@ -130,37 +161,40 @@ fn edit_image(path: &Path, edit: &Edit) -> Result<(DynamicImage, Option<Vec<u8>>
     if let Some(m) = &edit.matrix {
         image = apply_matrix(image, m);
     }
-    Ok((image, profile))
+    Ok((image, extras))
 }
 
 fn write_as(
     image: DynamicImage,
-    profile: Option<Vec<u8>>,
+    extras: Extras,
     ext: &str,
     out: &mut impl Write,
 ) -> Result<(), String> {
     fn finish(
         mut encoder: impl ImageEncoder,
-        profile: Option<Vec<u8>>,
+        extras: Extras,
         image: &DynamicImage,
     ) -> Result<(), String> {
-        if let Some(p) = profile {
-            // Not every format can hold a colour profile
-            let _ = encoder.set_icc_profile(p);
+        // Not every format can hold these
+        if let Some(profile) = extras.profile {
+            let _ = encoder.set_icc_profile(profile);
+        }
+        if let Some(exif) = extras.exif {
+            let _ = encoder.set_exif_metadata(exif);
         }
         image.write_with_encoder(encoder).map_err(|e| e.to_string())
     }
     match ext {
         "jpg" | "jpeg" => finish(
             JpegEncoder::new_with_quality(out, 92),
-            profile,
+            extras,
             &on_white(image).into(),
         ),
-        "png" => finish(PngEncoder::new(out), profile, &image),
+        "png" => finish(PngEncoder::new(out), extras, &image),
         // The encoder takes 8-bit colour only
         "webp" => finish(
             WebPEncoder::new_lossless(out),
-            profile,
+            extras,
             &image.into_rgba8().into(),
         ),
         "bmp" => on_white(image)
@@ -206,8 +240,8 @@ pub fn save_image_copy(path: PathBuf, dest: PathBuf, edit: Edit) -> Result<(), S
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    let (image, profile) = edit_image(&path, &edit)?;
-    write_safely(&dest, |out| write_as(image, profile, &ext, out))
+    let (image, extras) = edit_image(&path, &edit)?;
+    write_safely(&dest, |out| write_as(image, extras, &ext, out))
 }
 
 #[cfg(test)]
@@ -283,6 +317,43 @@ mod tests {
             let out = dir.join(format!("out.{ext}"));
             save_image_copy(input.clone(), out.clone(), edit(0, false, [0, 0, 4, 2], [40, 20])).unwrap();
             assert_eq!(image::image_dimensions(&out).unwrap(), (40, 20), "{ext}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn copies_keep_the_date_but_not_the_place_or_thumbnail() {
+        use exif::{Field, In, Rational, Tag, Value};
+        let ascii = |s: &str| Value::Ascii(vec![s.as_bytes().to_vec()]);
+        let field = |tag, value| Field { tag, ifd_num: In::PRIMARY, value };
+        let fields = [
+            field(Tag::Model, ascii("Camera X")),
+            field(Tag::DateTimeOriginal, ascii("2026:12:14 08:30:00")),
+            field(Tag::Orientation, Value::Short(vec![6])),
+            field(Tag::GPSLatitude, Value::Rational(vec![Rational { num: 36, denom: 1 }; 3])),
+        ];
+        let mut writer = exif::experimental::Writer::new();
+        fields.iter().for_each(|f| writer.push_field(f));
+        writer.set_jpeg(b"SECRET THUMBNAIL", In::THUMBNAIL);
+        let mut raw = std::io::Cursor::new(Vec::new());
+        writer.write(&mut raw, true).unwrap();
+
+        let dir = folder("exif");
+        let input = dir.join("in.jpg");
+        let mut encoder = JpegEncoder::new(File::create(&input).unwrap());
+        encoder.set_exif_metadata(raw.into_inner()).unwrap();
+        DynamicImage::new_rgb8(4, 2).write_with_encoder(encoder).unwrap();
+
+        for ext in ["jpg", "png", "webp"] {
+            let out = dir.join(format!("out.{ext}"));
+            // The camera was held sideways, so the picture stands 2 wide and 4 tall
+            save_image_copy(input.clone(), out.clone(), edit(0, false, [0, 0, 2, 4], [2, 4])).unwrap();
+            assert_eq!(taken(&out).as_deref(), Some("14 Dec 2026"), "{ext}");
+            let bytes = std::fs::read(&out).unwrap();
+            assert!(!bytes.windows(6).any(|w| w == b"SECRET"), "{ext}");
+            let data = exif::Reader::new().read_from_container(&mut BufReader::new(File::open(&out).unwrap())).unwrap();
+            assert!(data.get_field(Tag::GPSLatitude, In::PRIMARY).is_none());
+            assert!(data.get_field(Tag::Orientation, In::PRIMARY).is_none());
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -118,6 +118,7 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | Image | <kbd>F</kbd> | Flip |
 | Image | <kbd>I</kbd> | Show or hide details |
 | Image | <kbd>E</kbd> | Edit |
+| Image | <kbd>F11</kbd> | Full screen |
 | Image | <kbd>Delete</kbd> | Move to the Recycle Bin, after asking |
 | Image editing | Arrow keys | Move the crop frame, or ten times as far with <kbd>Shift</kbd> |
 | Image editing | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save a copy |
@@ -127,6 +128,7 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | PDF | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo or redo |
 | PDF | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom in or out |
 | PDF | <kbd>Ctrl</kbd>+<kbd>0</kbd> | 100% |
+| PDF | <kbd>Space</kbd>, arrow keys | Scroll |
 | PDF | <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Previous or next page |
 | PDF | <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>Ctrl</kbd>+<kbd>PageDown</kbd> | Previous or next PDF in the folder |
 | PDF | <kbd>Delete</kbd> | Remove the selected mark |
@@ -136,6 +138,7 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 ## Your files
 
 - An original is never overwritten unless you choose that. Image edits are saved as a copy. The first time you save a PDF, Jhalak asks whether to save a copy, which is the default, or overwrite the file.
+- A saved photo keeps its date, camera and exposure. Its location is left out.
 - A file is written under a temporary name first and renamed when it is complete.
 - Closing a window with unsaved changes brings up a warning.
 

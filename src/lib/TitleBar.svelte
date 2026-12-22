@@ -1,9 +1,18 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
 
   let { name, detail = '', look = 'dark' }: { name: string; detail?: string; look?: 'dark' | 'light' | 'clear' } = $props();
   const win = getCurrentWindow();
+  let maximized = $state(false);
+
+  onMount(() => {
+    const check = async () => { maximized = await win.isMaximized(); };
+    check();
+    const unlisten = win.onResized(check);
+    return () => { unlisten.then((stop) => stop()); };
+  });
 </script>
 
 <header class={look} data-tauri-drag-region>
@@ -12,7 +21,7 @@
   <span class="detail" data-tauri-drag-region>{detail}</span>
   <div class="controls">
     <button aria-label="Minimise" onclick={() => win.minimize()}><Icon name="minimise" size={16} /></button>
-    <button aria-label="Maximise" onclick={() => win.toggleMaximize()}><Icon name="maximise" size={16} /></button>
+    <button aria-label={maximized ? 'Restore' : 'Maximise'} onclick={() => win.toggleMaximize()}><Icon name={maximized ? 'restore' : 'maximise'} size={16} /></button>
     <button class="close" aria-label="Close" onclick={() => win.close()}><Icon name="close" size={16} /></button>
   </div>
 </header>

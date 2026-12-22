@@ -43,7 +43,8 @@
   const out = $derived(target ?? { w: px.w, h: px.h });
   const scale = $derived(Math.min((stage.w - 100) / w, (stage.h - 80) / h, 1) || 0.1);
   const filter = $derived(isNeutral(adjust) ? '' : 'url(#adjust)');
-  const dirty = $derived(turns !== 0 || flipped || target !== null || !isNeutral(adjust) || px.w !== w || px.h !== h);
+  // Turns made in the viewer come along, but they are not edits yet
+  const dirty = $derived(turns !== startTurns || flipped !== startFlipped || target !== null || !isNeutral(adjust) || px.w !== w || px.h !== h);
 
   const picture = $derived(
     `width:${width * scale}px;height:${height * scale}px;transform:translate(-50%,-50%) scaleX(${flipped ? -1 : 1}) rotate(${turns * 90}deg)`,
@@ -99,6 +100,7 @@
   function setHeight(v: number) { target = { w: locked ? Math.max(1, Math.round((v * px.w) / px.h)) : out.w, h: v }; }
 
   async function saveCopy() {
+    if (saving) return;
     const ext = extOf(path) === 'gif' ? 'png' : extOf(path);
     const chosen = await save({
       title: 'Save a copy',
@@ -200,9 +202,10 @@
       <button class={['icon-btn', { on: locked }]} aria-label="Keep proportions" aria-pressed={locked} title="Keep proportions" onclick={() => (locked = !locked)}><Icon name="link" size={18} /></button>
       <NumberField label="Height" value={out.h} onchange={setHeight} />
     </div>
-    <div class="space"></div>
-    <button class="save" disabled={saving} onclick={saveCopy}>{saving ? 'Saving...' : 'Save a copy'}</button>
-    <button class="cancel" onclick={cancel}>Cancel</button>
+    <div class="end">
+      <button class="save" disabled={saving} onclick={saveCopy}>{saving ? 'Saving...' : 'Save a copy'}</button>
+      <button class="cancel" onclick={cancel}>Cancel</button>
+    </div>
   </aside>
 </div>
 <Dialog bind:this={dialog} />
@@ -235,7 +238,8 @@
   .ratios .on { background: var(--accent); color: var(--on-accent); }
   .turns { display: flex; justify-content: space-around; border-radius: 12px; background: var(--chip); flex: none; }
   .size { display: flex; gap: 4px; align-items: center; font-size: 13px; }
-  .space { flex: 1; }
+  /* Stays in view when the window is too low for the whole panel */
+  .end { position: sticky; bottom: -20px; display: flex; flex-direction: column; gap: 12px; margin: auto -20px -20px; padding: 12px 20px 20px; background: var(--panel); }
   .save { height: 48px; flex: none; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .cancel { height: 44px; flex: none; border-radius: 14px; border: 1px solid var(--line-strong); background: transparent; }
   .save:hover:not(:disabled) { filter: brightness(1.08); }

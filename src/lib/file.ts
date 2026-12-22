@@ -21,6 +21,8 @@ export const currentFile = () => invoke<OpenFile | null>('current_file');
 export const siblings = (path: string) => invoke<Folder>('siblings', { path });
 /** Opens each file in its own window. Returns the ones Jhalak cannot show. */
 export const openFiles = (paths: string[]) => invoke<string[]>('open_files', { paths });
+/** Tells the app which file this window shows after moving to another one. */
+export const nowShowing = (path: string) => invoke<void>('now_showing', { path });
 export const deleteFile = (path: string) => invoke<void>('delete_file', { path });
 
 export const fileUrl = (path: string) => convertFileSrc(path);

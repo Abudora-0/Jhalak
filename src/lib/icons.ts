@@ -2,6 +2,7 @@
 export const icons = {
   close: 'M6 6l12 12M18 6L6 18',
   maximise: 'M6 6h12v12H6z',
+  restore: 'M5 9h10v10H5zM9 9V5h10v10h-4',
   minimise: 'M5 12h14',
   crop: 'M7 3v14h14M3 7h14v14',
   rotate: 'M20 8a8 8 0 1 0 0 8M20 3v5h-5',

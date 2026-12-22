@@ -46,11 +46,27 @@ fn fit(size: Size, screen: Option<(f64, f64)>) -> Size {
     }
 }
 
+/// Left, top, width and height of the main screen without the taskbar.
+fn screen(app: &AppHandle) -> Option<[f64; 4]> {
+    let monitor = app.primary_monitor().ok()??;
+    let at = monitor.work_area().position.to_logical::<f64>(monitor.scale_factor());
+    let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+    Some([at.x, at.y, area.width, area.height])
+}
+
+/// The first window goes in the middle. Later ones step aside, so none hides another.
+fn step_aside(size: Size, [left, top, width, height]: [f64; 4], others: usize) -> (f64, f64) {
+    let step = (others % 6) as f64 * 32.0;
+    let along = |room: f64| (room.max(0.0) / 2.0 + step).min(room.max(0.0));
+    (left + along(width - size.width), top + along(height - size.height))
+}
+
+pub fn place(app: &AppHandle, size: Size, others: usize) -> Option<(f64, f64)> {
+    Some(step_aside(size, screen(app)?, others))
+}
+
 pub fn load(app: &AppHandle, kind: Option<Kind>) -> Size {
-    let screen = app.primary_monitor().ok().flatten().map(|m| {
-        let area = m.work_area().size.to_logical::<f64>(m.scale_factor());
-        (area.width, area.height)
-    });
+    let screen = screen(app).map(|[_, _, width, height]| (width, height));
     fit(read(app).get(key(kind)).copied().unwrap_or(DEFAULT), screen)
 }
 
@@ -84,5 +100,14 @@ mod tests {
         let fitted = fit(saved, Some((1366.0, 728.0)));
         assert_eq!(fitted, Size { width: 1366.0, height: 420.0, maximized: true });
         assert_eq!(fit(DEFAULT, None), DEFAULT);
+    }
+
+    #[test]
+    fn windows_step_aside_but_stay_on_screen() {
+        let area = [0.0, 0.0, 1536.0, 816.0];
+        assert_eq!(step_aside(DEFAULT, area, 0), (128.0, 8.0));
+        assert_eq!(step_aside(DEFAULT, area, 1), (160.0, 16.0));
+        assert_eq!(step_aside(DEFAULT, area, 5), (256.0, 16.0));
+        assert_eq!(step_aside(DEFAULT, [10.0, 0.0, 800.0, 600.0], 2), (10.0, 0.0));
     }
 }
