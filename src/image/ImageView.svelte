@@ -3,12 +3,16 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { deleteFile, extOf, fileUrl, folderOf, nameOf, nowShowing, readableSize, siblings, type OpenFile } from '../lib/file';
+  import { deleteFile, extOf, fileUrl, folderOf, nameOf, nowShowing, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
+  import { printSheets } from '../lib/print';
   import EditView from './EditView.svelte';
   import Filmstrip from './Filmstrip.svelte';
+  import { asShown } from './picture';
+
+  const SLIDE = 4000; // ms
 
   interface Info { bytes: number; taken: string | null }
 
@@ -27,6 +31,10 @@
   let turns = $state(0);
   let flipped = $state(false);
   let full = $state(false);
+  let slideshow = $state<'on' | 'paused' | null>(null);
+  let still = $state(false); // the mouse has not moved for a while
+  let stillTimer = 0;
+  let busy = false;
   let zoom = $state<number | null>(null); // CSS px per image px, null means fit
   let pan = $state({ x: 0, y: 0 });
   let stage = $state({ w: 0, h: 0 });
@@ -65,13 +73,61 @@
     // The file may have changed since it was first opened
     const stops = [
       win.listen('reopened', () => { broken = false; version++; refresh(); }),
-      win.onResized(async () => { full = await win.isFullscreen(); }),
+      win.onResized(async () => { full = await win.isFullscreen(); if (!full) slideshow = null; }),
     ];
     return () => stops.forEach((s) => s.then((stop) => stop()));
   });
   async function toggleFull() {
     full = !(await win.isFullscreen());
     await win.setFullscreen(full);
+  }
+
+  async function toggleSlideshow() {
+    if (slideshow) return toggleFull();
+    if (paths.length < 2) return toast.show('There is only one image in this folder');
+    if (!full) await toggleFull();
+    slideshow = 'on';
+    toast.show('Space pauses, Esc ends the slideshow');
+  }
+  // Counts from when the photo is on screen, so a slow one gets its full time too
+  $effect(() => {
+    if (slideshow !== 'on' || (!size && !broken)) return;
+    const timer = setTimeout(() => step(1), broken ? 1000 : SLIDE);
+    return () => clearTimeout(timer);
+  });
+  function moved() {
+    still = false;
+    clearTimeout(stillTimer);
+    stillTimer = window.setTimeout(() => (still = true), 2000);
+  }
+
+  const picture = (extraTurn = 0, background?: string) => asShown(`${fileUrl(path)}?v=${version}`, { width: size!.w, height: size!.h, turns: turns + extraTurn, flipped }, vector, background);
+  async function copy() {
+    if (!size || busy) return;
+    busy = true;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture() })]);
+      toast.show('Picture copied');
+    } catch (e) {
+      toast.show(`The picture could not be copied. ${e instanceof Error ? e.message : e}`, true);
+    } finally {
+      busy = false;
+    }
+  }
+  async function print() {
+    if (!size || busy) return;
+    busy = true;
+    let url = '';
+    try {
+      const wide = sideways ? size.h > size.w : size.w > size.h;
+      url = URL.createObjectURL(await picture(wide ? 1 : 0, '#fff'));
+      await printSheets([url], 'some');
+    } catch (e) {
+      toast.show(`The picture could not be printed. ${e instanceof Error ? e.message : e}`, true);
+    } finally {
+      URL.revokeObjectURL(url);
+      busy = false;
+    }
   }
 
   function show(next: string) {
@@ -135,6 +191,7 @@
 
   async function remove() {
     const target = path;
+    if (slideshow) slideshow = 'paused';
     const answer = await dialog.open({
       title: 'Delete this file?',
       body: `${nameOf(target)} will move to the Recycle Bin.`,
@@ -162,14 +219,20 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (editing || e.ctrlKey || e.altKey) return;
+    if (editing || e.altKey) return;
+    if (e.ctrlKey) {
+      const run = { c: copy, p: print }[e.key.toLowerCase()];
+      if (run) { e.preventDefault(); run(); }
+      return;
+    }
     const keys: Record<string, () => void> = {
       ArrowLeft: () => step(-1), ArrowRight: () => step(1),
       '+': () => zoomTo(scale * 1.25), '=': () => zoomTo(scale * 1.25), '-': () => zoomTo(scale / 1.25),
       '0': toFit, '1': () => zoomTo(1 / devicePixelRatio),
       r: rotate, f: flip, i: () => (details = !details), Delete: remove,
-      e: startEdit, F11: toggleFull, Escape: () => { if (full) toggleFull(); },
+      e: startEdit, F5: toggleSlideshow, F11: toggleFull, Escape: () => { if (full) toggleFull(); },
     };
+    if (slideshow) keys[' '] = () => { slideshow = slideshow === 'on' ? 'paused' : 'on'; toast.show(slideshow === 'on' ? 'Slideshow goes on' : 'Slideshow paused'); };
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (run) { e.preventDefault(); run(); }
   }
@@ -181,7 +244,7 @@
   const canEdit = $derived(!vector && !broken && size !== null);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpointermove={moved} />
 
 {#if editing && size}
   <EditView {path} width={size.w} height={size.h} turns={((turns % 4) + 4) % 4} {flipped} oncancel={() => (editing = false)} onsaved={saved} />
@@ -189,7 +252,7 @@
   {#if !full}<TitleBar name={nameOf(path)} detail={paths.length ? `${index + 1} of ${paths.length}` : ''} />{/if}
   <div class="middle">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class={['stage', { grab: grab !== null, big: scale > fit }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
+    <div class={['stage', { grab: grab !== null, big: scale > fit, still: full && still }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
       {onwheel} {ondblclick} {onpointerdown} {onpointermove} onpointerup={() => (grab = null)} onpointercancel={() => (grab = null)}>
       {#if broken}
         <p class="broken">This image could not be read. The file may be damaged.</p>
@@ -212,6 +275,8 @@
       <button class="percent" aria-label="Fit to window" title="Fit to window (0)" onclick={toFit}>{percent}%</button>
       <button class="icon-btn" aria-label="Zoom in" title="Zoom in (+)" onclick={() => zoomTo(scale * 1.25)}><Icon name="plus" /></button>
       <button class={['icon-btn', { on: details }]} aria-label="Photo details" aria-pressed={details} title="Details (I)" onclick={() => (details = !details)}><Icon name="info" /></button>
+      <button class="icon-btn" aria-label="Copy" title="Copy (Ctrl+C)" disabled={!size} onclick={copy}><Icon name="copy" /></button>
+      <button class="icon-btn" aria-label="Slideshow" title="Slideshow (F5)" disabled={paths.length < 2} onclick={toggleSlideshow}><Icon name="slideshow" /></button>
       <button class="icon-btn" aria-label="Delete" title="Delete (Del)" onclick={remove}><Icon name="trash" /></button>
     </div>{/if}
     {#if details && !full}
@@ -221,7 +286,7 @@
           <div><dt>Size</dt><dd>{size ? `${size.w} x ${size.h}` : ''}</dd></div>
           <div><dt>File</dt><dd>{info ? `${readableSize(info.bytes)} ${extOf(path).toUpperCase()}` : ''}</dd></div>
           {#if info?.taken}<div><dt>Taken</dt><dd>{info.taken}</dd></div>{/if}
-          <div><dt>Folder</dt><dd title={folderOf(path)}>{nameOf(folderOf(path)) || folderOf(path)}</dd></div>
+          <div><dt>Folder</dt><dd><button class="folder" title="Show in Explorer (Ctrl+E)" onclick={() => showInFolder().catch((e) => toast.show(String(e), true))}>{nameOf(folderOf(path)) || folderOf(path)}</button></dd></div>
         </dl>
       </aside>
     {/if}
@@ -254,6 +319,9 @@
   dl div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   dt { opacity: 0.75; }
   dd { margin: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+  .folder { max-width: 100%; padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; }
+  .folder:hover { color: var(--accent); }
+  .stage.still { cursor: none; }
   /* On a narrow window the panel floats over the photo instead of squeezing it */
   @container (max-width: 780px) {
     aside { position: absolute; right: 0; top: 72px; bottom: 0; width: 240px; }
