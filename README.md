@@ -39,7 +39,15 @@ The name means "glimpse" in Urdu and Hindi.
 
 Get the installer from the [latest release](https://github.com/Abudora-0/Jhalak/releases/latest). It runs on Windows 10 and 11.
 
-<!-- figures: added at release -->
+| | |
+| --- | --- |
+| Installer | 35 MB |
+| Installed | 107 MB, most of it the video library |
+| Memory with a photo open | about 120 MB |
+| Memory with a PDF open | about 150 MB |
+| Memory with a 1080p video paused | about 260 MB |
+
+Memory is for version 1.0.0 on a laptop with 8 GB, and includes the WebView2 processes Jhalak starts.
 
 The installer is not code signed, so SmartScreen may say "Windows protected your PC". Check that the file came from this repository, then choose More info and Run anyway. You can also [build it from source](#build-from-source).
 
@@ -147,7 +155,7 @@ npm run tauri build    # release build
 npm run check          # type check
 npm test               # unit tests
 npm run fixtures       # sample files for the app tests, needs ffmpeg
-npm run test:app       # drives the built debug app
+npm run test:app       # drives the release build in real windows
 ```
 
 ## Project layout

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { connect, pages, sleep } from './drive.mjs';
 
-const exe = resolve(process.env.JHALAK_EXE ?? 'src-tauri/target/debug/jhalak.exe');
+const exe = resolve(process.env.JHALAK_EXE ?? 'src-tauri/target/release/jhalak.exe');
 const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' };
 const shots = resolve('fixtures/shots');
 const work = resolve('fixtures/work');

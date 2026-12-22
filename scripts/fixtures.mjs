@@ -38,3 +38,4 @@ const hevc = (codec) => ffmpeg(
   '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=urd', '-metadata:s:s:0', 'language=eng', `${video}/01 hevc 1080p.mkv`);
 await hevc(['hevc_qsv', '-global_quality', '25']).catch(() => hevc(['libx265', '-preset', 'ultrafast', '-crf', '28']));
 await import('./sample-pdf.mjs');
+await import('./marked-pdf.mjs');
