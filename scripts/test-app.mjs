@@ -62,6 +62,7 @@ const tests = {
     const p = await open(`${work}/01 hevc 1080p.mkv`);
     const get = (name, format) => p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|get_property', { name: '${name}', format: '${format}', windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
     await p.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    await p.key('0'); // an earlier run may have left a place to resume
     check('video: title and quality', (await p.text('header')) === '01 hevc 1080p.mkv 1080p HEVC', await p.text('header'));
     check('video: chapters', (await p.evaluate(`document.querySelectorAll('.rail i').length`)) === 2);
     const stop = async () => { await p.press('Pause'); await sleep(250); };
@@ -345,6 +346,7 @@ const tests = {
   },
 
   async shell() {
+    readdirSync(work).filter((f) => f.endsWith('.pdf')).forEach((f) => rmSync(`${work}/${f}`)); // left by the PDF part
     copyFileSync('fixtures/images/pic.webp', `${work}/pic.webp`);
     copyFileSync('fixtures/pdf/appendix.pdf', `${work}/appendix.pdf`);
     const invoke = (p, command, args) => p.evaluate(`__TAURI_INTERNALS__.invoke('${command}', ${args})`);
