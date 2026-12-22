@@ -52,6 +52,11 @@ pub fn siblings(app: AppHandle, path: PathBuf) -> Folder {
             let _ = app.asset_protocol_scope().allow_directory(folder, false);
         }
     }
+    if Kind::of(&path) == Some(Kind::Pdf) {
+        for file in &paths {
+            let _ = app.asset_protocol_scope().allow_file(file);
+        }
+    }
     match paths.iter().position(|p| p.eq_ignore_ascii_case(&own)) {
         Some(index) => Folder { paths, index },
         None => Folder { paths: vec![own], index: 0 },

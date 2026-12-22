@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long ...]
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -42,6 +42,14 @@ async function open(file) {
     await p.mouse('mouseReleased', ...at);
   };
   p.box = (selector, n = 0) => p.waitFor(`(() => { const e = document.querySelectorAll(${JSON.stringify(selector)})[${n}]; if (!e) return; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  return p;
+}
+async function openEmpty() {
+  spawn(exe, [], { env });
+  const p = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
+  seen.add(p.page.id);
+  p.press = (label) => p.click(`[aria-label="${label}"]`);
+  p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
   return p;
 }
 const finish = (p, name) => { check(`${name}: no page errors`, p.errors.length === 0, p.errors.join(' | ')); };
@@ -334,6 +342,70 @@ const tests = {
     check('pdf: stays open after Escape', (await pages()).some((t) => t.id === p.page.id));
     finish(p, 'pdf');
     return p;
+  },
+
+  async shell() {
+    copyFileSync('fixtures/images/pic.webp', `${work}/pic.webp`);
+    copyFileSync('fixtures/pdf/appendix.pdf', `${work}/appendix.pdf`);
+    const invoke = (p, command, args) => p.evaluate(`__TAURI_INTERNALS__.invoke('${command}', ${args})`);
+    const label = '__TAURI_INTERNALS__.metadata.currentWindow.label';
+    const p = await open(`${work}/pic.webp`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    await invoke(p, 'plugin:window|set_size', `{ label: ${label}, value: { Logical: { width: 1010, height: 690 } } }`);
+    await sleep(400);
+
+    // Keep a second window open, so closing the first does not end the app
+    const e = await openEmpty();
+    check('shell: empty window', /open/i.test(await e.evaluate('document.body.innerText')), (await e.evaluate('document.body.innerText')).replace(/\n+/g, ' '));
+    await shot('empty');
+    await p.press('Close');
+    await sleep(700);
+    const again = await open(`${work}/pic.webp`);
+    await again.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    check('shell: window size remembered', (await again.evaluate('Math.abs(innerWidth - 1010) <= 1 && Math.abs(innerHeight - 690) <= 1')), await again.evaluate('innerWidth + "x" + innerHeight'));
+    await invoke(again, 'plugin:window|set_size', `{ label: ${label}, value: { Logical: { width: 1280, height: 800 } } }`);
+
+    const drop = (q, ...files) => invoke(q, 'plugin:event|emit_to', `{ target: { kind: 'Webview', label: ${label} }, event: 'tauri://drag-drop', payload: { paths: ${JSON.stringify(files.map((f) => resolve(f)))}, position: { x: 100, y: 100 } } }`);
+    await drop(e, 'package.json');
+    await e.waitFor(`document.querySelector('[role=status]')?.textContent.trim()`);
+    check('shell: unsupported file explained', true, await e.text('[role=status]'));
+    await drop(e, `${work}/appendix.pdf`);
+    const d = await connect((x) => !seen.has(x.id) && !x.url.startsWith('about'));
+    seen.add(d.page.id);
+    await d.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    await sleep(300);
+    check('shell: dropped PDF opens, empty window goes', !(await pages()).some((x) => x.id === e.page.id));
+    copyFileSync('fixtures/pdf/marked.pdf', `${work}/marked.pdf`);
+    await d.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', ctrlKey: true }))`);
+    await d.waitFor(`document.querySelector('header')?.textContent.includes('marked.pdf')`);
+    await d.waitFor(`document.querySelectorAll('.textLayer span').length > 0`);
+    check('shell: next PDF in the folder', true);
+    check('shell: PDF colours are light', (await d.evaluate(`getComputedStyle(document.documentElement).colorScheme`)).includes('light'));
+    finish(again, 'shell');
+  },
+
+  async long() {
+    const started = Date.now();
+    const p = await open('fixtures/pdf/long.pdf');
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    console.log(`     300 pages, first page after ${Date.now() - started} ms`);
+    await p.key('End').catch(() => {});
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))`);
+    await p.waitFor(`document.querySelector('.count')?.textContent === 'Page 300 of 300'`);
+    await p.waitFor(`[...document.querySelectorAll('.textLayer span')].some((s) => s.textContent === 'Section 300')`);
+    check('long: jumps to the last page', true);
+    const alive = await p.evaluate(`document.querySelectorAll('.page').length`);
+    check('long: only nearby pages are drawn', alive <= 6, `${alive} pages`);
+    // Scroll through quickly and count slow frames
+    const slow = await p.evaluate(`(async () => { const a = document.querySelector('.area'); let last = performance.now(), slow = 0; for (let i = 0; i < 120; i++) { a.scrollTop -= 300; await new Promise(requestAnimationFrame); const now = performance.now(); if (now - last > 50) slow++; last = now; } return slow; })()`);
+    check('long: scrolling stays smooth', slow < 24, `${slow} of 120 frames over 50 ms`);
+    const search = Date.now();
+    await p.press('Search in document');
+    await p.waitFor(`document.activeElement?.placeholder === 'Search'`);
+    await p.send('Input.insertText', { text: 'Section 299' });
+    await p.waitFor(`/of 1$/.test(document.querySelector('.search output')?.textContent)`, 20000);
+    console.log(`     searched 300 pages in ${Date.now() - search} ms`);
+    finish(p, 'long');
   },
 
   async locked() {

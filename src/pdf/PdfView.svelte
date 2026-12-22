@@ -4,7 +4,7 @@
   import { open as pickFile, save as pickSave } from '@tauri-apps/plugin-dialog';
   import { onMount, tick } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { fileUrl, folderOf, nameOf, stemOf, type OpenFile } from '../lib/file';
+  import { fileUrl, folderOf, nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import type { IconName } from '../lib/icons';
   import TitleBar from '../lib/TitleBar.svelte';
@@ -19,7 +19,7 @@
   import { findIn, indexPage, type PageText, type Piece } from './search';
   import SignDialog, { type Signature } from './SignDialog.svelte';
 
-  let { file }: { file: OpenFile } = $props();
+  let { file, onswitch }: { file: OpenFile; onswitch: (path: string) => void } = $props();
   const win = getCurrentWindow();
 
   const PT = 96 / 72; // CSS pixels per point at 100%
@@ -176,16 +176,25 @@
         failure = e instanceof Error ? e.message : String(e);
       }
     })();
-    const unlisten = win.onCloseRequested(async (e) => {
-      if (!dirty) return;
-      const answer = await dialog.open({
-        title: 'Save your changes?', body: `${nameOf(saveTo ?? file.path)} has changes that are not saved.`,
-        choices: [{ label: 'Discard', value: 'discard', look: 'danger' }, { label: 'Save', value: 'save', look: 'main' }],
-      });
-      if (answer === null || (answer === 'save' && !(await save()))) e.preventDefault();
-    });
+    const unlisten = win.onCloseRequested(async (e) => { if (!(await mayLeave())) e.preventDefault(); });
     return () => { unlisten.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
   });
+
+  async function mayLeave(): Promise<boolean> {
+    if (!dirty) return true;
+    const answer = await dialog.open({
+      title: 'Save your changes?', body: `${nameOf(saveTo ?? file.path)} has changes that are not saved.`,
+      choices: [{ label: 'Discard', value: 'discard', look: 'danger' }, { label: 'Save', value: 'save', look: 'main' }],
+    });
+    return answer === 'discard' || (answer === 'save' && (await save()));
+  }
+  /** Goes to the next or previous PDF in the folder. */
+  async function step(by: number) {
+    const { paths, index } = await siblings(file.path);
+    const next = paths[index + by];
+    if (!next) toast.show(by > 0 ? 'This is the last PDF in the folder' : 'This is the first PDF in the folder');
+    else if (await mayLeave()) onswitch(next);
+  }
 
   // Every edit replaces the page list, so undo is a list of older lists
   function commit(next: PageRef[]) {
@@ -346,7 +355,7 @@
     const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
-      const run = { s: save, f: openSearch, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1) }[k];
+      const run = { s: save, f: openSearch, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1), pagedown: () => step(1), pageup: () => step(-1) }[k];
       if (!run || (typing && (k === 'z' || k === 'y'))) return;
       e.preventDefault();
       run();

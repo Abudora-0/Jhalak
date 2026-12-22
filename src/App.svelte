@@ -38,6 +38,9 @@
     if (e.ctrlKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       open(await pickFiles());
+    } else if (e.key === 'F5' || e.key === 'F7' || (e.ctrlKey && 'rpgju'.includes(e.key.toLowerCase()))) {
+      // Browser keys: a reload would drop unsaved work
+      e.preventDefault();
     }
   }
 </script>
@@ -52,7 +55,9 @@
 {:else if file?.kind === 'image'}
   {#await import('./image/ImageView.svelte') then { default: View }}<View {file} />{/await}
 {:else if file?.kind === 'pdf'}
-  {#await import('./pdf/PdfView.svelte') then { default: View }}<View {file} />{/await}
+  {#await import('./pdf/PdfView.svelte') then { default: View }}
+    {#key file.path}<View {file} onswitch={(path) => (file = { path, name: nameOf(path), kind: 'pdf' })} />{/key}
+  {/await}
 {/if}
 
 {#if dropping}<div class="drop"><span>Drop to open</span></div>{/if}

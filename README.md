@@ -47,9 +47,9 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 
 ### Every file
 
-- Open by double-click, by dropping a file on the window, or with <kbd>Ctrl</kbd>+<kbd>O</kbd>. The installer registers the file types.
+- Open by double-click, by dropping a file on the window, or with <kbd>Ctrl</kbd>+<kbd>O</kbd>. The installer adds Jhalak to "Open with" and to Default apps in Windows settings.
 - Each file opens in its own window.
-- Go to the previous or next file in the same folder.
+- Go to the previous or next file of the same kind in the folder.
 - Window size is remembered.
 
 ### Video: MKV, MP4, WebM, AVI, MOV
@@ -78,16 +78,30 @@ Editing works on every format in the list except SVG. Scripts inside an SVG neve
 - Sign with a drawn signature or an image of one
 - Fill in forms
 - Rotate pages, reorder them by dragging their thumbnails, and merge in other PDF files
+- Open files that have a password, which they keep when saved
 
 Jhalak does not change the text already in a PDF, and it does not cut or convert video.
 
 ## Keyboard shortcuts
 
-<!-- shortcuts: add the video and PDF keys once those views are finished -->
-
 | Where | Key | What it does |
 | --- | --- | --- |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a file |
+| Video | <kbd>Space</kbd> | Play or pause |
+| Video | <kbd>Left</kbd> / <kbd>Right</kbd> | Back or forward 5 seconds |
+| Video | <kbd>J</kbd> / <kbd>L</kbd> | Back or forward 10 seconds |
+| Video | <kbd>Up</kbd> / <kbd>Down</kbd> | Volume |
+| Video | <kbd>M</kbd> | Mute |
+| Video | <kbd>0</kbd> to <kbd>9</kbd> | Jump to that tenth of the video |
+| Video | <kbd>[</kbd> / <kbd>]</kbd> | Slower or faster |
+| Video | <kbd>Backspace</kbd> | Normal speed |
+| Video | <kbd>,</kbd> / <kbd>.</kbd> | One frame back or forward, while paused |
+| Video | <kbd>C</kbd> / <kbd>A</kbd> | Next subtitle or audio track |
+| Video | <kbd>N</kbd> / <kbd>B</kbd> | Next or previous video in the folder |
+| Video | <kbd>P</kbd> | Playlist |
+| Video | <kbd>S</kbd> | Screenshot, saved to Pictures |
+| Video | <kbd>I</kbd> | Mini player |
+| Video | <kbd>F</kbd> | Full screen |
 | Image | <kbd>Left</kbd> / <kbd>Right</kbd> | Previous or next image in the folder |
 | Image | <kbd>+</kbd> / <kbd>-</kbd> | Zoom in or out |
 | Image | <kbd>0</kbd> | Fit to the window |
@@ -100,6 +114,16 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | Image editing | Arrow keys | Move the crop frame, or ten times as far with <kbd>Shift</kbd> |
 | Image editing | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save a copy |
 | Image editing | <kbd>Esc</kbd> | Cancel |
+| PDF | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search |
+| PDF | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
+| PDF | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo or redo |
+| PDF | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom in or out |
+| PDF | <kbd>Ctrl</kbd>+<kbd>0</kbd> | 100% |
+| PDF | <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Previous or next page |
+| PDF | <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>Ctrl</kbd>+<kbd>PageDown</kbd> | Previous or next PDF in the folder |
+| PDF | <kbd>Delete</kbd> | Remove the selected mark |
+| PDF | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Alt</kbd>+<kbd>Down</kbd> | Move the focused page thumbnail |
+| PDF | <kbd>Esc</kbd> | Put the tool away |
 
 ## Your files
 
@@ -121,6 +145,9 @@ npm run mpv            # fetch the libmpv files into src-tauri/lib
 npm run tauri dev      # run with hot reload
 npm run tauri build    # release build
 npm run check          # type check
+npm test               # unit tests
+npm run fixtures       # sample files for the app tests, needs ffmpeg
+npm run test:app       # drives the built debug app
 ```
 
 ## Project layout
@@ -131,7 +158,6 @@ src-tauri    Rust side: windows, files, image editing
 scripts      helper scripts for building and testing
 tests        unit tests
 site         landing page
-docs         spec, design screens and handoff notes
 ```
 
 ## License
