@@ -1,13 +1,14 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents ...]
 import { execFile, spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { once } from 'node:events';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
-import { connect, pages, sleep } from './drive.mjs';
+import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { connect, pages, PORT, sleep } from './drive.mjs';
 
 const exe = resolve(process.env.JHALAK_EXE ?? 'src-tauri/target/release/jhalak.exe');
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333' };
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
 const shots = resolve('fixtures/shots');
 const work = resolve('fixtures/work');
 rmSync(work, { recursive: true, force: true });
@@ -512,6 +513,204 @@ const tests = {
     check('daily: no window hides another', new Set(places).size === places.length, places.join(' ; '));
   },
 
+  /** Repeat, and the size and timing of subtitles and sound. */
+  async repeat() {
+    copyFileSync('fixtures/video/01 hevc 1080p.mkv', `${work}/r1.mkv`);
+    copyFileSync('fixtures/video/02 short.mp4', `${work}/r2.mp4`);
+    const p = await open(`${work}/r1.mkv`);
+    const get = (name, format) => p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|get_property', { name: '${name}', format: '${format}', windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    const near = (a, b) => Math.abs(a - b) < 0.06;
+    const said = () => p.text('.wrap[role=status] span');
+    await p.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+
+    await p.press('Subtitles');
+    await p.button('English');
+    await sleep(200);
+    await p.press('Subtitles');
+    await p.press('Larger subtitles');
+    await p.press('Larger subtitles');
+    await p.press('Subtitles later');
+    await sleep(200);
+    check('repeat: subtitle size', near(await get('sub-scale', 'double'), 1.2), await get('sub-scale', 'double'));
+    check('repeat: subtitle timing', near(await get('sub-delay', 'double'), 0.1), await get('sub-delay', 'double'));
+    await shot('video-subtitles');
+    await p.key('Escape');
+    await p.key('g');
+    await p.key('g');
+    await sleep(200);
+    check('repeat: timing key', near(await get('sub-delay', 'double'), -0.1) && (await said()) === 'Subtitles: 0.1 s earlier', await said());
+    await p.press('Audio track');
+    await p.press('Audio later');
+    await sleep(200);
+    check('repeat: audio timing', near(await get('audio-delay', 'double'), 0.1));
+    await p.key('Escape');
+
+    await p.press('Pause');
+    await p.key('1');
+    await sleep(300);
+    await p.key('r');
+    await p.key('ArrowRight');
+    await sleep(300);
+    await p.key('r');
+    await sleep(300);
+    const [from, to] = [await get('ab-loop-a', 'double'), await get('ab-loop-b', 'double')];
+    check('repeat: part from 6 to 11 s', near(from, 6) && near(to, 11), `${from} to ${to}`);
+    check('repeat: goes back to the start of the part', near(await get('time-pos', 'double'), 6), await get('time-pos', 'double'));
+    await shot('video-repeat');
+    await p.press('Play');
+    let furthest = 0;
+    let turned = false;
+    for (let i = 0, last = 0; i < 32; i++) {
+      const t = await get('time-pos', 'double');
+      furthest = Math.max(furthest, t);
+      if (t < last - 2) turned = true;
+      last = t;
+      await sleep(200);
+    }
+    check('repeat: the part plays again', turned && furthest < 11.3, `furthest ${furthest.toFixed(2)}`);
+    await p.key('r');
+    await sleep(200);
+    check('repeat: off', (await get('ab-loop-a', 'string')) === 'no' && !(await p.evaluate(`!!document.querySelector('.part')`)));
+
+    await p.key('n');
+    await p.waitFor(`document.querySelector('header')?.textContent.includes('r2.mp4')`);
+    await p.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    check('repeat: the next video starts in step, size stays', (await get('sub-delay', 'double')) === 0 && (await get('audio-delay', 'double')) === 0 && near(await get('sub-scale', 'double'), 1.2));
+    await p.press('Repeat');
+    await p.button('Repeat this video');
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }))`);
+    await sleep(2600);
+    const now = await get('time-pos', 'double');
+    check('repeat: the whole video plays again', now < 5 && !(await get('pause', 'flag')) && (await p.text('header')).includes('r2.mp4'), now);
+
+    await p.key('F1');
+    await p.waitFor(`document.querySelector('dialog[open] kbd')`);
+    check('repeat: shortcut list is for video', /Mini player/.test(await p.text('dialog[open]')) && !/Slideshow/.test(await p.text('dialog[open]')));
+    await sleep(200);
+    await shot('shortcuts-video');
+    await p.key('Escape');
+    await p.evaluate(`localStorage.removeItem('subScale')`);
+    finish(p, 'repeat');
+  },
+
+  /** Copy, print and slideshow. */
+  async slides() {
+    const folder = `${work}/slides`;
+    mkdirSync(folder);
+    for (const f of ['IMG_2041.jpg', 'IMG_2042.jpg', 'script.svg']) copyFileSync(`fixtures/images/${f}`, `${folder}/${f}`);
+    const p = await open(`${folder}/IMG_2041.jpg`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0 && document.querySelectorAll('.strip button').length === 3`);
+    const size = await p.evaluate(`(() => { const i = document.querySelector('img.photo'); return [i.naturalWidth, i.naturalHeight]; })()`);
+    // The real clipboard belongs to whoever is using this computer
+    await p.evaluate(`navigator.clipboard.write = async ([item]) => { const b = await createImageBitmap(await item.getType('image/png')); window.copied = [b.width, b.height]; }`);
+    await p.key('r');
+    await p.press('Copy');
+    await p.waitFor('window.copied');
+    check('slides: copies the picture as it is turned', (await p.evaluate('copied.join()')) === [...size].reverse().join(), await p.evaluate('copied.join()'));
+    await shot('image-tools');
+
+    await stubPrint(p);
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }))`);
+    await p.waitFor('window.printed');
+    const sheet = await paper(p, 'image');
+    check('slides: prints on one sheet', sheet.length === 1, sheet.join(' '));
+
+    await p.press('Slideshow');
+    await sleep(900);
+    const name = () => p.evaluate(`document.querySelector('img.photo').alt`);
+    check('slides: slideshow fills the screen', !(await p.evaluate(`!!document.querySelector('header, .strip, .tools')`)) && (await name()) === 'IMG_2041.jpg');
+    await p.waitFor(`document.querySelector('img.photo')?.alt === 'IMG_2042.jpg'`, 6000);
+    check('slides: goes on by itself', true);
+    await p.key(' ');
+    await sleep(4600);
+    check('slides: Space pauses', (await name()) === 'IMG_2042.jpg');
+    await p.key('Escape');
+    await p.waitFor(`document.querySelector('.strip')`);
+    await sleep(4600);
+    check('slides: Escape ends it', (await name()) === 'IMG_2042.jpg');
+
+    await p.key('ArrowRight');
+    await p.waitFor(`document.querySelector('img.photo')?.alt === 'script.svg' && document.querySelector('img.photo').naturalWidth > 0`);
+    await p.evaluate('window.copied = null');
+    await p.press('Copy');
+    await p.waitFor('window.copied');
+    check('slides: an SVG is copied large', Math.max(...(await p.evaluate('copied'))) === 2400, await p.evaluate('copied.join()'));
+    finish(p, 'slides');
+  },
+
+  /** Contents, page numbers, dark pages, removing a page, printing and coming back. */
+  async contents() {
+    const file = `${work}/contents.pdf`;
+    const made = await PDFDocument.load(readFileSync('fixtures/pdf/Lab 05 report.pdf'));
+    addOutline(made, [['Lab report', 0], ['Method', 2, [['Setup', 2], ['Results, far down the page', 3, [], 200]]], ['Summary', 7]]);
+    writeFileSync(file, await made.save());
+
+    let p = await open(file);
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    const count = () => p.text('.count');
+    await p.button('Contents');
+    await p.waitFor(`document.querySelectorAll('.entry small').length === 5`);
+    check('contents: list', (await p.evaluate(`[...document.querySelectorAll('.go')].map((e) => e.innerText.replace(/\\n/g, ' ')).join('; ')`)) === 'Lab report 1; Method 3; Setup 3; Results, far down the page 4; Summary 8', await p.evaluate(`[...document.querySelectorAll('.go')].map((e) => e.innerText.replace(/\\n/g, ' ')).join('; ')`));
+    await p.click('.entry:nth-child(5) .go');
+    await p.waitFor(`document.querySelector('.count').textContent === 'Page 8 of 9'`);
+    check('contents: goes to the page and marks the entry', (await p.text('.go[aria-current=true] span')) === 'Summary');
+    await p.click('.entry:nth-child(4) .go');
+    await p.waitFor(`document.querySelector('.go[aria-current=true] span')?.textContent.startsWith('Results')`);
+    check('contents: goes to the place on the page', await p.evaluate(`document.querySelector('.area').scrollTop > document.querySelector('.slot').offsetTop && [...document.querySelectorAll('.slot')].some((s) => { const d = document.querySelector('.area').scrollTop - s.offsetTop; return d > 200 && d < s.offsetHeight; })`));
+    await sleep(500);
+    await shot('pdf-contents');
+    await p.press('Close Method');
+    check('contents: folds', (await p.evaluate(`document.querySelectorAll('.entry').length`)) === 3 && (await p.text('.go[aria-current=true] span')) === 'Method');
+
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true }))`);
+    await p.waitFor(`document.activeElement?.getAttribute('aria-label') === 'Page number'`);
+    await p.send('Input.insertText', { text: '6' });
+    await p.key('Enter');
+    await p.waitFor(`document.querySelector('.count')?.textContent === 'Page 6 of 9'`);
+    check('contents: go to page 6', true);
+    await p.press('Dark pages');
+    await sleep(500);
+    check('contents: dark pages', (await p.evaluate(`getComputedStyle(document.querySelector('.slot')).filter`)).startsWith('invert'));
+    await shot('pdf-dark');
+    await p.key('d');
+
+    await p.button('Pages');
+    await p.button('Pages'); // the first is the tab, now the button for the menu
+    await p.waitFor(`document.querySelector('[role=menu]') || (document.querySelector('.more').click(), false)`);
+    await p.button('Remove page 6');
+    await p.waitFor(`document.querySelector('.count').textContent === 'Page 6 of 8'`);
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))`);
+    await p.waitFor(`document.querySelector('.count').textContent.endsWith('of 9')`);
+    check('contents: removes a page, and undo brings it back', true);
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }))`);
+    await p.waitFor(`document.querySelector('.count').textContent.endsWith('of 8')`);
+
+    await stubPrint(p);
+    await p.press('Print');
+    await p.waitFor('window.printed', 30000);
+    const sheets = await paper(p, 'pdf');
+    check('contents: every page gets one sheet', sheets.length === 8, sheets.join(' '));
+
+    await p.button('Save');
+    await p.button('Overwrite');
+    await p.waitFor(`document.querySelector('[role=status]')?.textContent.includes('Saved')`);
+    const saved = await PDFDocument.load(readFileSync(file));
+    check('contents: saved without the page', saved.getPageCount() === 8, saved.getPageCount());
+    await p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true }))`);
+    await p.waitFor(`document.activeElement?.getAttribute('aria-label') === 'Page number'`);
+    await p.send('Input.insertText', { text: '7' });
+    await p.key('Enter');
+    await sleep(800);
+    finish(p, 'contents');
+    await p.press('Close');
+    await sleep(1000);
+
+    p = await open(file);
+    await p.waitFor(`document.querySelector('.count')?.textContent === 'Page 7 of 8'`);
+    check('contents: opens where it was left', true, await p.text('.wrap[role=status] span'));
+    finish(p, 'contents again');
+  },
+
   async locked() {
     copyFileSync('fixtures/pdf/locked.pdf', `${work}/locked.pdf`);
     const l = await open(`${work}/locked.pdf`);
@@ -528,6 +727,49 @@ const tests = {
   },
 };
 
+/** Keeps the sheets on the page instead of opening the print window. */
+const stubPrint = (p) => p.evaluate(`URL.revokeObjectURL = () => {}; window.print = () => { document.body.append(document.querySelector('.print').cloneNode(true)); window.printed = true; setTimeout(() => dispatchEvent(new Event('afterprint'))); }`);
+/** What reaches the paper: "wide" or "tall" for every sheet. */
+async function paper(p, name) {
+  await p.waitFor(`document.querySelectorAll('.print').length === 1 && [...document.querySelectorAll('.print img')].every((i) => i.complete && i.naturalWidth)`);
+  const { data } = await p.send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+  const bytes = Buffer.from(data, 'base64');
+  writeFileSync(`${shots}/print-${name}.pdf`, bytes);
+  await p.evaluate(`document.querySelector('.print').remove()`);
+  return (await PDFDocument.load(bytes)).getPages().map((page) => (page.getWidth() > page.getHeight() ? 'wide' : 'tall'));
+}
+/** Items are [title, page, children, points from the bottom]. */
+function addOutline(doc, items) {
+  const { context } = doc;
+  const fill = (parent, list) => {
+    const refs = list.map(() => context.nextRef());
+    list.forEach(([title, page, inner = [], top], i) => {
+      const node = context.obj({
+        Title: PDFString.of(title), Parent: parent, ...(i && { Prev: refs[i - 1] }), ...(refs[i + 1] && { Next: refs[i + 1] }),
+        Dest: top ? [doc.getPage(page).ref, PDFName.of('XYZ'), null, top, null] : [doc.getPage(page).ref, PDFName.of('Fit')],
+      });
+      context.assign(refs[i], node);
+      if (inner.length) link(node, fill(refs[i], inner));
+    });
+    return refs;
+  };
+  const link = (node, refs) => ['First', 'Last', 'Count'].forEach((k, i) => node.set(PDFName.of(k), context.obj([refs[0], refs.at(-1), refs.length][i])));
+  const root = context.obj({ Type: 'Outlines' });
+  const ref = context.register(root);
+  link(root, fill(ref, items));
+  doc.catalog.set(PDFName.of('Outlines'), ref);
+}
+/** An earlier run may have left a PDF on a later page. */
+async function forgetPlaces() {
+  app = spawn(exe, [], { env });
+  const p = await connect();
+  seen.add(p.page.id);
+  await p.evaluate(`localStorage.removeItem('pdf-pages')`);
+  await p.click('[aria-label="Close"]');
+  await once(app, 'exit');
+}
+
+await forgetPlaces();
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(tests);
 for (const name of wanted) {
   const started = Date.now();

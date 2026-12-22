@@ -1,6 +1,6 @@
 // Drives a running Jhalak window over the WebView2 debugging port.
 // Start the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
-const PORT = process.env.JHALAK_PORT ?? 9333;
+export const PORT = process.env.JHALAK_PORT ?? 9333;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,6 +53,8 @@ async function attach(page) {
     }
   };
   await waitFor(`!!window.__TAURI_INTERNALS__ && document.readyState === 'complete' && !!document.querySelector('header, .screen')`);
+  // Chromium drops keys and clicks until the window has been painted once
+  await waitFor(`performance.getEntriesByType('paint').length > 0`, 2000).catch(() => {});
   const mouse = (type, x, y, extra = {}) =>
     send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
   const click = async (selector) => {

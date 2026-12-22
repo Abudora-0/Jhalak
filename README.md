@@ -59,6 +59,7 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 - Each file opens in its own window.
 - Go to the previous or next file of the same kind in the folder.
 - Window size is remembered.
+- Show the file in Explorer, and press <kbd>F1</kbd> for the shortcuts of the open file.
 
 ### Video: MKV, MP4, WebM, AVI, MOV
 
@@ -66,6 +67,8 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 - Subtitles from inside the file or from a separate one
 - Choice of audio track
 - Resumes where you stopped
+- Repeat the whole video or a part of it
+- Subtitle size, and timing for subtitles and sound
 - Playlist of the videos in the folder
 - Screenshot of the current frame
 - Mini player and full screen
@@ -74,6 +77,8 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 
 - Fit, zoom, pan, rotate and flip
 - Filmstrip of the folder and a details panel
+- Slideshow of the folder
+- Copy the picture, or print it
 - Delete to the Recycle Bin, after asking
 - Edit mode: crop (free, 1:1, 4:3, 16:9, 3:2, 9:16), rotate, flip, resize, brightness, contrast, saturation and warmth
 
@@ -81,11 +86,14 @@ Editing works on every format in the list except SVG. Scripts inside an SVG neve
 
 ### PDF
 
-- Page thumbnails, zoom and search
+- Page thumbnails, contents, zoom and search
+- Opens on the page where you stopped
+- Dark pages for reading at night
+- Print, with your marks and form values
 - Highlight, add text and draw
 - Sign with a drawn signature or an image of one
 - Fill in forms
-- Rotate pages, reorder them by dragging their thumbnails, and merge in other PDF files
+- Rotate and remove pages, reorder them by dragging their thumbnails, and merge in other PDF files
 - Open files that have a password, which they keep when saved
 
 Jhalak does not change the text already in a PDF, and it does not cut or convert video.
@@ -95,6 +103,8 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | Where | Key | What it does |
 | --- | --- | --- |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a file |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Show the file in Explorer |
+| Everywhere | <kbd>F1</kbd> | List the shortcuts |
 | Video | <kbd>Space</kbd> | Play or pause |
 | Video | <kbd>Left</kbd> / <kbd>Right</kbd> | Back or forward 5 seconds |
 | Video | <kbd>J</kbd> / <kbd>L</kbd> | Back or forward 10 seconds |
@@ -104,6 +114,8 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | Video | <kbd>[</kbd> / <kbd>]</kbd> | Slower or faster |
 | Video | <kbd>Backspace</kbd> | Normal speed |
 | Video | <kbd>,</kbd> / <kbd>.</kbd> | One frame back or forward, while paused |
+| Video | <kbd>R</kbd> | Repeat a part: first press marks the start, second the end, third turns it off |
+| Video | <kbd>G</kbd> / <kbd>H</kbd> | Subtitles earlier or later |
 | Video | <kbd>C</kbd> / <kbd>A</kbd> | Next subtitle or audio track |
 | Video | <kbd>N</kbd> / <kbd>B</kbd> | Next or previous video in the folder |
 | Video | <kbd>P</kbd> | Playlist |
@@ -118,12 +130,18 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 | Image | <kbd>F</kbd> | Flip |
 | Image | <kbd>I</kbd> | Show or hide details |
 | Image | <kbd>E</kbd> | Edit |
+| Image | <kbd>F5</kbd> | Slideshow. <kbd>Space</kbd> pauses it |
+| Image | <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the picture |
+| Image | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print |
 | Image | <kbd>F11</kbd> | Full screen |
 | Image | <kbd>Delete</kbd> | Move to the Recycle Bin, after asking |
 | Image editing | Arrow keys | Move the crop frame, or ten times as far with <kbd>Shift</kbd> |
 | Image editing | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save a copy |
 | Image editing | <kbd>Esc</kbd> | Cancel |
 | PDF | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search |
+| PDF | <kbd>Ctrl</kbd>+<kbd>G</kbd> | Go to a page |
+| PDF | <kbd>D</kbd> | Dark pages |
+| PDF | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print |
 | PDF | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
 | PDF | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo or redo |
 | PDF | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom in or out |
@@ -139,6 +157,7 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 
 - An original is never overwritten unless you choose that. Image edits are saved as a copy. The first time you save a PDF, Jhalak asks whether to save a copy, which is the default, or overwrite the file.
 - A saved photo keeps its date, camera and exposure. Its location is left out.
+- A page you remove from a PDF is taken out of the saved file completely. Entries in its contents list that led there stay, with nowhere to go.
 - A file is written under a temporary name first and renamed when it is complete.
 - Closing a window with unsaved changes brings up a warning.
 
