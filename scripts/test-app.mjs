@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked ...]
 import { execFile, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -217,7 +217,6 @@ const tests = {
 
   async pdf() {
     copyFileSync('fixtures/pdf/Lab 05 report.pdf', `${work}/Lab 05 report.pdf`);
-    copyFileSync('fixtures/pdf/locked.pdf', `${work}/locked.pdf`);
     const original = readFileSync(`${work}/Lab 05 report.pdf`);
     const p = await open(`${work}/Lab 05 report.pdf`);
     await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
@@ -334,9 +333,13 @@ const tests = {
     await sleep(300);
     check('pdf: stays open after Escape', (await pages()).some((t) => t.id === p.page.id));
     finish(p, 'pdf');
+    return p;
+  },
 
+  async locked() {
+    copyFileSync('fixtures/pdf/locked.pdf', `${work}/locked.pdf`);
     const l = await open(`${work}/locked.pdf`);
-    await l.waitFor(`document.querySelector('input[type=password]')`);
+    await l.waitFor(`document.querySelector('dialog[open] input[type=password]')`);
     await l.click('input[type=password]');
     await l.send('Input.insertText', { text: 'wrong' });
     await l.key('Enter');
@@ -346,7 +349,6 @@ const tests = {
     await l.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
     check('pdf: locked file opens with its password', true);
     finish(l, 'pdf locked');
-    return p;
   },
 };
 

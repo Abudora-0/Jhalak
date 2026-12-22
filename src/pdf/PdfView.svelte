@@ -91,6 +91,7 @@
     const i = layout.list.findIndex((b) => b.y + b.h + GAP > middle);
     return i < 0 ? Math.max(0, pages.length - 1) : i;
   });
+  const canEdit = $derived(pages.length > 0 && !docs[0].locked);
   const dirty = $derived(pages !== savedPages || formsChanged);
 
   const matches = $derived.by(() => {
@@ -144,6 +145,7 @@
     const first = (await doc.proxy.getPage(1)).getViewport({ scale: 1 });
     sizes = { ...sizes, [`${source}:0`]: { w: first.width, h: first.height } };
     (doc.proxy.annotationStorage as { onSetModified: (() => void) | null }).onSetModified = () => { formsChanged = true; };
+    if (doc.locked && source > 0) throw new Error(`${nameOf(path)} is protected against changes, so it cannot be merged.`);
     docs = [...docs, doc];
     measure(doc, source);
     return Array.from({ length: doc.proxy.numPages }, (_, index) => ({ id: crypto.randomUUID(), source, index, turn: 0, marks: [] }));
@@ -167,6 +169,7 @@
     (async () => {
       try {
         pages = savedPages = await add(file.path);
+        if (docs[0].locked) toast.show('The owner of this PDF does not allow changes');
         const width = sizes['0:0'].w * PT;
         if (width > areaW - 40) zoom = Math.max(0.25, (areaW - 40) / width);
       } catch (e) {
@@ -301,7 +304,7 @@
   }
 
   async function save(): Promise<boolean> {
-    if (saving) return false;
+    if (saving || !canEdit) return false;
     (document.activeElement as HTMLElement | null)?.blur();
     let dest = saveTo;
     if (!dest) {
@@ -370,24 +373,24 @@
 
 <div class="bar">
   {#each tools as t (t.id)}
-    <button class={['tool', { on: tool === t.id }]} aria-pressed={tool === t.id} disabled={!pages.length} title={t.label} onclick={() => pick(t.id)}><Icon name={t.icon} /><span>{t.label}</span></button>
+    <button class={['tool', { on: tool === t.id }]} aria-pressed={tool === t.id} disabled={!canEdit} title={t.label} onclick={() => pick(t.id)}><Icon name={t.icon} /><span>{t.label}</span></button>
   {/each}
   <i></i>
-  <button class="icon-btn" aria-label="Rotate page" title="Rotate page" disabled={!pages.length} onclick={() => rotate(current)}><Icon name="rotate" /></button>
+  <button class="icon-btn" aria-label="Rotate page" title="Rotate page" disabled={!canEdit} onclick={() => rotate(current)}><Icon name="rotate" /></button>
   <button class={['icon-btn', { on: searching }]} aria-label="Search in document" title="Search (Ctrl+F)" disabled={!pages.length} onclick={() => (searching ? (searching = false) : openSearch())}><Icon name="search" /></button>
   <div class="space"></div>
   <button class="icon-btn" aria-label="Zoom out" title="Zoom out (Ctrl -)" onclick={() => setZoom(zoom / 1.2)}><Icon name="minus" /></button>
   <button class="percent" aria-label="Fit width" title="Fit width" onclick={fitWidth}>{Math.round(zoom * 100)}%</button>
   <button class="icon-btn" aria-label="Zoom in" title="Zoom in (Ctrl +)" onclick={() => setZoom(zoom * 1.2)}><Icon name="plus" /></button>
   <span class="count">Page {pages.length ? current + 1 : 0} of {pages.length}</span>
-  <button class="save" disabled={!pages.length || saving} title="Save (Ctrl+S)" onclick={save}><Icon name="save" /><span>{saving ? 'Saving...' : 'Save'}</span></button>
+  <button class="save" disabled={!canEdit || saving} title="Save (Ctrl+S)" onclick={save}><Icon name="save" /><span>{saving ? 'Saving...' : 'Save'}</span></button>
 </div>
 
 <div class="body">
   {#if failure}
     <p class="failure">{failure}</p>
   {:else}
-    <Rail {pages} {docs} {current} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} />
+    <Rail {pages} {docs} {current} {canEdit} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} />
     <div class="wrap">
       <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={() => (top = area!.scrollTop)} {onwheel}
         role="presentation" onpointerup={() => { if (tool === 'highlight') setTimeout(highlightSelection); }}>

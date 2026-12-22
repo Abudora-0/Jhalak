@@ -59,7 +59,7 @@
     try {
       task = p.render({
         canvas: next, viewport: v, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-        annotationMode: pdfjs.AnnotationMode.ENABLE_FORMS, annotationStorage: doc.proxy.annotationStorage,
+        annotationMode: doc.locked ? pdfjs.AnnotationMode.ENABLE : pdfjs.AnnotationMode.ENABLE_FORMS, annotationStorage: doc.proxy.annotationStorage,
       } as Parameters<PDFPageProxy['render']>[0]);
       await task.promise;
     } catch (e) {
@@ -83,7 +83,7 @@
     const forms = new pdfjs.AnnotationLayer({
       div: formHost, page: p, viewport: plain, linkService, annotationStorage: doc.proxy.annotationStorage,
     } as unknown as ConstructorParameters<typeof pdfjs.AnnotationLayer>[0]);
-    await forms.render({ annotations, renderForms: true, enableAnnotationEditing: false } as unknown as Parameters<typeof forms.render>[0]);
+    await forms.render({ annotations, renderForms: !doc.locked, enableAnnotationEditing: false } as unknown as Parameters<typeof forms.render>[0]);
   }
   onDestroy(() => { run++; task?.cancel(); });
 

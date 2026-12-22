@@ -4,8 +4,8 @@
   import type { PageRef } from './marks';
   import Thumb from './Thumb.svelte';
 
-  let { pages, docs, current, onpick, onmove, onmerge, onrotate }: {
-    pages: PageRef[]; docs: OpenPdf[]; current: number;
+  let { pages, docs, current, canEdit, onpick, onmove, onmerge, onrotate }: {
+    pages: PageRef[]; docs: OpenPdf[]; current: number; canEdit: boolean;
     onpick: (index: number) => void; onmove: (id: string, to: number) => void; onmerge: (at: number) => void; onrotate: (index: number) => void;
   } = $props();
 
@@ -45,7 +45,7 @@
       const push = clientY < box.top + 40 ? -12 : clientY > box.bottom - 40 ? 12 : 0;
       if (push) timer = window.setInterval(() => { list!.scrollTop += push; }, 16);
     };
-    const move = (m: PointerEvent) => { if (drag || Math.abs(m.clientY - startY) > 6) track(m.clientY); };
+    const move = (m: PointerEvent) => { if (!canEdit) return; if (drag || Math.abs(m.clientY - startY) > 6) track(m.clientY); };
     const end = (m: PointerEvent) => {
       clearInterval(timer);
       el.removeEventListener('pointermove', move);
@@ -61,11 +61,12 @@
   }
   function onkeydown(e: KeyboardEvent, page: PageRef, index: number) {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onpick(index); }
+    else if (!canEdit) return;
     else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); onmove(page.id, index - 1); }
     else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); onmove(page.id, index + 2); }
   }
 
-  const open = (x: number, y: number, at: number) => (menu = { x, y: Math.min(y, innerHeight - 230), at });
+  const open = (x: number, y: number, at: number) => canEdit && (menu = { x, y: Math.min(y, innerHeight - 230), at });
   function run(action: (at: number) => void) {
     const at = menu!.at;
     menu = null;
@@ -87,7 +88,7 @@
       {#if drag}<div class="line" style:top="{TOP + drag.to * STEP - 9}px"></div>{/if}
     </div>
   </div>
-  <button class="more" aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - 190, current); }}>
+  <button class="more" disabled={!canEdit} aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - 190, current); }}>
     <Icon name="more" />Pages
   </button>
 </nav>

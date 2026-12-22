@@ -94,3 +94,23 @@ test('reorder drops before the target', () => {
   assert.equal(ids(reorder(list, 'b', 2)), 'abcd');
   assert.equal(ids(reorder(list, 'x', 2)), 'abcd');
 });
+
+test('a locked file keeps its password', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  await doc.encrypt({ userPassword: 'open', ownerPassword: 'owner' });
+  const bytes = await doc.save();
+  const mark = { id: 'a', type: 'ink' as const, paths: [[10, 10, 50, 50]], width: 2, color: '#112233' };
+  const out = await buildPdf([{ bytes, password: 'open' }], [{ id: '1', source: 0, index: 0, turn: 0, marks: [mark] }], async () => new Uint8Array());
+  await assert.rejects(PDFDocument.load(out));
+  const again = await PDFDocument.load(out, { password: 'open' });
+  assert.equal(again.getPage(0).node.Annots()?.size(), 1);
+});
+
+test('a file with an owner password only can be saved', async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  await doc.encrypt({ ownerPassword: 'owner', userPassword: '' });
+  const out = await buildPdf([{ bytes: await doc.save() }], [{ id: '1', source: 0, index: 0, turn: 90, marks: [] }], async () => new Uint8Array());
+  assert.equal((await PDFDocument.load(out)).getPage(0).getRotation().angle, 90);
+});

@@ -1,5 +1,5 @@
 import {
-  degrees, PDFDocument, PDFHexString, PDFName, PDFPageLeaf, StandardFonts,
+  degrees, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFPageLeaf, PDFRawStream, StandardFonts,
   type PDFDict, type PDFFont, type PDFImage, type PDFPage, type PDFRef,
 } from '@cantoo/pdf-lib';
 import { ASCENT, bounds, LINE, place, STROKE, textLines, type Mark, type PageRef, type Sign, type Text } from './marks.ts';
@@ -126,7 +126,22 @@ class Painter {
   }
 }
 
-const load = ({ bytes, password }: Source) => PDFDocument.load(bytes, { password, updateMetadata: false });
+async function load({ bytes, password = '' }: Source): Promise<PDFDocument> {
+  // An empty password opens files that have only an owner password
+  const doc = await PDFDocument.load(bytes, { password, updateMetadata: false });
+  // pdf-lib carries the file's old index along. It is replaced on save, and may still say "encrypted".
+  for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
+    let type = '';
+    if (object instanceof PDFRawStream) type = String(object.dict.get(PDFName.of('Type')));
+    else if (object instanceof PDFInvalidObject) {
+      const raw = new Uint8Array(object.sizeInBytes());
+      object.copyBytesInto(raw, 0);
+      if (/\/Type\s*\/XRef\b/.test(String.fromCharCode(...raw.subarray(0, 2000)))) type = '/XRef';
+    }
+    if (type === '/XRef' || type === '/ObjStm') doc.context.delete(ref);
+  }
+  return doc;
+}
 
 /** Pages may take their size or fonts from a parent node, which they lose when they move. */
 function keepInherited(page: PDFPage) {
@@ -174,5 +189,8 @@ export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont:
     if (ref.turn % 360) page.setRotation(degrees((((page.getRotation().angle + ref.turn) % 360) + 360) % 360));
     for (const mark of ref.marks) await painter.add(page, mark);
   }
+  // Loading removes the lock, so a file that had a password gets the same one back
+  const { password } = sources[0];
+  if (password) await doc.encrypt({ userPassword: password, ownerPassword: password });
   return doc.save();
 }
