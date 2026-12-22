@@ -1,0 +1,342 @@
+<script lang="ts">
+  import { pictureDir } from '@tauri-apps/api/path';
+  import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
+  import { open as pickFile } from '@tauri-apps/plugin-dialog';
+  import { onMount } from 'svelte';
+  import { command, init, listenEvents, observeProperties, setProperty } from 'tauri-plugin-libmpv-api';
+  import { nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
+  import Icon from '../lib/Icon.svelte';
+  import TitleBar from '../lib/TitleBar.svelte';
+  import Toast from '../lib/Toast.svelte';
+  import { clock, describe, trackName, type Track } from './format';
+  import Playlist from './Playlist.svelte';
+  import { recall, remember } from './resume';
+  import SeekBar, { type Chapter } from './SeekBar.svelte';
+
+  let { file }: { file: OpenFile } = $props();
+  const win = getCurrentWindow();
+
+  const observed = [
+    ['pause', 'flag'], ['time-pos', 'double', 'none'], ['duration', 'double', 'none'], ['demuxer-cache-time', 'double', 'none'],
+    ['speed', 'double'], ['volume', 'double'], ['mute', 'flag'], ['eof-reached', 'flag', 'none'],
+    ['track-list', 'node', 'none'], ['chapter-list', 'node', 'none'],
+    ['video-params/w', 'int64', 'none'], ['video-params/h', 'int64', 'none'], ['video-format', 'string', 'none'],
+  ] as const;
+  const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+  // svelte-ignore state_referenced_locally
+  let path = $state(file.path);
+  let paths = $state<string[]>([]);
+  let paused = $state(true);
+  let time = $state(0);
+  let duration = $state(0);
+  let cached = $state(0);
+  let speed = $state(1);
+  let volume = $state(Number(localStorage.getItem('volume') ?? 100));
+  let muted = $state(false);
+  let tracks = $state.raw<Track[]>([]);
+  let chapters = $state.raw<Chapter[]>([]);
+  let shape = $state({ w: 0, h: 0, codec: '' });
+  let loaded = $state(false);
+  let failure = $state('');
+
+  let playlist = $state(false);
+  let menu = $state<'speed' | 'sub' | 'audio' | null>(null);
+  let awake = $state(true);
+  let mini = $state(false);
+  let full = $state(false);
+  let before: { size: LogicalSize; position: LogicalPosition; maximized: boolean } | null = null;
+  let sleeper = 0;
+  let toast: Toast;
+
+  const index = $derived(paths.indexOf(path));
+  const subs = $derived(tracks.filter((t) => t.type === 'sub'));
+  const audio = $derived(tracks.filter((t) => t.type === 'audio'));
+  const visible = $derived(awake || paused || menu !== null || playlist);
+  const quality = $derived(shape.w ? describe(shape.w, shape.h, shape.codec) : '');
+
+  const set = (name: string, value: string | number | boolean) => setProperty(name, value).catch((e) => toast.show(String(e), true));
+  const toggle = () => set('pause', !paused);
+
+  // Subtitles move up while the controls cover the bottom of the picture
+  $effect(() => { if (loaded) set('sub-pos', visible && !mini ? Math.round(100 - (150 / innerHeight) * 100) : 100); });
+
+  function onproperty(name: string, data: unknown) {
+    switch (name) {
+      case 'pause': paused = data as boolean; break;
+      case 'time-pos': { const t = (data as number | null) ?? 0; if (Math.abs(t - time) >= 0.1 || t === 0) time = t; break; }
+      case 'duration': duration = (data as number | null) ?? 0; break;
+      case 'demuxer-cache-time': cached = (data as number | null) ?? 0; break;
+      case 'speed': speed = data as number; break;
+      case 'volume': volume = Math.round(data as number); localStorage.setItem('volume', String(volume)); break;
+      case 'mute': muted = data as boolean; break;
+      case 'eof-reached': if (data) ended(); break;
+      case 'track-list': tracks = (data as Track[] | null) ?? []; break;
+      case 'chapter-list': chapters = (data as Chapter[] | null) ?? []; break;
+      case 'video-params/w': shape.w = (data as number | null) ?? 0; break;
+      case 'video-params/h': shape.h = (data as number | null) ?? 0; break;
+      case 'video-format': shape.codec = (data as string | null) ?? ''; break;
+    }
+  }
+
+  async function load(next: string) {
+    keepPlace();
+    path = next;
+    loaded = false;
+    failure = '';
+    time = duration = cached = 0;
+    win.setTitle(nameOf(next));
+    await setProperty('start', String(recall(next)));
+    await command('loadfile', [next]);
+    await setProperty('pause', false);
+  }
+  const keepPlace = () => { if (loaded && duration) remember(path, time, duration); };
+  function ended() {
+    remember(path, duration, duration);
+    if (index >= 0 && index < paths.length - 1) load(paths[index + 1]);
+  }
+  function step(by: number) {
+    const to = paths[index + by];
+    if (to) load(to);
+    else if (by < 0) seek(0);
+  }
+
+  onMount(() => {
+    const stops: (() => void)[] = [];
+    (async () => {
+      try {
+        // Listening starts first, or the opening values are missed
+        stops.push(await observeProperties(observed, ({ name, data }) => onproperty(name, data)));
+        stops.push(await listenEvents((e) => {
+          if (e.event === 'file-loaded') loaded = true;
+          if (e.event === 'end-file' && e.reason === 'error') failure = 'This video could not be played. The file may be damaged.';
+        }));
+        await init({
+          initialOptions: {
+            vo: 'gpu-next', 'gpu-api': 'd3d11', hwdec: 'auto-safe', 'keep-open': 'yes', 'force-window': 'yes',
+            config: 'no', ytdl: 'no', osc: 'no', 'load-scripts': 'no', 'osd-level': 0,
+            'input-default-bindings': 'no', 'input-vo-keyboard': 'no', 'input-cursor': 'no', 'cursor-autohide': 'no',
+            'sub-auto': 'fuzzy', volume, 'volume-max': 100,
+            'sub-font': 'Segoe UI', 'sub-font-size': 34, 'sub-border-style': 'background-box', 'sub-back-color': '#A6000000', 'sub-shadow-offset': 8,
+          },
+          observedProperties: observed,
+        });
+        await load(file.path);
+        paths = (await siblings(file.path)).paths;
+      } catch (e) {
+        failure = `The video engine could not start. ${e}`;
+      }
+    })();
+    const timer = setInterval(keepPlace, 5000);
+    // The mpv plugin shuts the player down when the window closes
+    win.onCloseRequested(keepPlace).then((stop) => stops.push(stop));
+    win.onResized(async () => { full = await win.isFullscreen(); }).then((stop) => stops.push(stop));
+    const onsubtitle = (e: Event) => addSubtitle((e as CustomEvent<string>).detail);
+    addEventListener('subtitle', onsubtitle);
+    wake();
+    return () => { clearInterval(timer); removeEventListener('subtitle', onsubtitle); stops.forEach((s) => s()); };
+  });
+
+  function wake() {
+    awake = true;
+    clearTimeout(sleeper);
+    sleeper = window.setTimeout(() => (awake = false), 2500);
+  }
+
+  function seek(to: number, exact = true) {
+    time = Math.max(0, Math.min(to, duration));
+    command('seek', [time, exact ? 'absolute+exact' : 'absolute+keyframes']).catch(() => {});
+  }
+  const skip = (by: number) => seek(time + by);
+  function setVolume(v: number) {
+    volume = Math.max(0, Math.min(100, Math.round(v)));
+    if (muted) set('mute', false);
+    set('volume', volume);
+  }
+
+  async function addSubtitle(chosen: string) {
+    try {
+      await command('sub-add', [chosen, 'select']);
+      toast.show(`Subtitles: ${nameOf(chosen)}`);
+    } catch {
+      toast.show('Those subtitles could not be read', true);
+    }
+  }
+  async function browseSubtitle() {
+    menu = null;
+    const chosen = await pickFile({ title: 'Load subtitles', filters: [{ name: 'Subtitles', extensions: ['srt', 'ass', 'ssa', 'vtt', 'sub'] }] });
+    if (chosen) addSubtitle(chosen);
+  }
+
+  async function screenshot() {
+    const stamp = `${clock(time).replaceAll(':', '-')}.${String(Math.floor((time % 1) * 1000)).padStart(3, '0')}`;
+    const out = `${await pictureDir()}\\${stemOf(path)} ${stamp}.png`;
+    try {
+      await command('screenshot-to-file', [out, 'video']);
+      toast.show('Screenshot saved to Pictures');
+    } catch (e) {
+      toast.show(`The screenshot could not be saved. ${e}`, true);
+    }
+  }
+
+  async function toggleFull() {
+    if (mini) await toggleMini();
+    full = !(await win.isFullscreen());
+    await win.setFullscreen(full);
+  }
+  async function toggleMini() {
+    menu = null;
+    playlist = false;
+    if (!mini) {
+      if (await win.isFullscreen()) await win.setFullscreen(false);
+      const maximized = await win.isMaximized();
+      if (maximized) await win.toggleMaximize();
+      const factor = await win.scaleFactor();
+      before = { maximized, size: (await win.innerSize()).toLogical(factor), position: (await win.outerPosition()).toLogical(factor) };
+      const w = 400;
+      const h = Math.round(Math.min(400, Math.max(160, shape.w ? (w * shape.h) / shape.w : 225)));
+      const monitor = await currentMonitor();
+      mini = true;
+      await win.setMinSize(new LogicalSize(240, 135));
+      await win.setSize(new LogicalSize(w, h));
+      await win.setAlwaysOnTop(true);
+      if (monitor) {
+        const size = monitor.workArea.size.toLogical(monitor.scaleFactor);
+        const at = monitor.workArea.position.toLogical(monitor.scaleFactor);
+        await win.setPosition(new LogicalPosition(at.x + size.width - w - 24, at.y + size.height - h - 24));
+      }
+    } else {
+      mini = false;
+      await win.setAlwaysOnTop(false);
+      await win.setMinSize(new LogicalSize(640, 420));
+      if (before) {
+        await win.setSize(before.size);
+        await win.setPosition(before.position);
+        if (before.maximized) await win.toggleMaximize();
+      }
+    }
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.ctrlKey || e.altKey) return;
+    wake();
+    const el = e.target as HTMLElement;
+    const onControl = el.matches?.('button, input, [role="slider"]');
+    if (onControl && (e.key === ' ' || e.key === 'Enter')) return;
+    const keys: Record<string, () => void> = {
+      ' ': toggle, k: toggle,
+      ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
+      ArrowUp: () => setVolume(volume + 5), ArrowDown: () => setVolume(volume - 5), m: () => set('mute', !muted),
+      f: toggleFull, F11: toggleFull, i: toggleMini, s: screenshot, p: () => (playlist = !playlist),
+      n: () => step(1), b: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1),
+      c: () => command('cycle', ['sub']), a: () => command('cycle', ['audio']),
+      '[': () => set('speed', Math.max(0.25, speed - 0.25)), ']': () => set('speed', Math.min(4, speed + 0.25)), Backspace: () => set('speed', 1),
+      ',': () => command('frame-back-step'), '.': () => command('frame-step'),
+      Home: () => seek(0), End: () => seek(duration - 1),
+      Escape: () => { if (menu) menu = null; else if (playlist) playlist = false; else if (full) toggleFull(); else if (mini) toggleMini(); },
+    };
+    const digit = /^[0-9]$/.test(e.key) ? () => seek((duration * Number(e.key)) / 10) : undefined;
+    const run = digit ?? keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (run) { e.preventDefault(); run(); }
+  }
+</script>
+
+<svelte:window {onkeydown} onpointermove={wake} />
+<svelte:document onpointerleave={() => { if (!paused) awake = false; }} />
+
+<div class={['screen', { hidden: !visible, mini }]}>
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <div class="surface" onclick={() => { if (menu || playlist) { menu = null; playlist = false; } else if (!mini) toggle(); }} ondblclick={() => (mini ? toggleMini() : toggleFull())}
+    onpointerdown={(e) => { if (mini && e.button === 0 && e.detail === 1) win.startDragging(); }}
+    onwheel={(e) => setVolume(volume - Math.sign(e.deltaY) * 5)}></div>
+
+  {#if failure}<p class="failure">{failure}</p>{/if}
+
+  {#if mini}
+    <div class="small chrome">
+      <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
+      <button class="icon-btn" aria-label="Leave mini player" title="Leave mini player (I)" onclick={toggleMini}><Icon name="fullscreen" /></button>
+      <button class="icon-btn" aria-label="Close" onclick={() => win.close()}><Icon name="close" /></button>
+    </div>
+  {:else}
+    {#if !full}<div class="chrome head"><TitleBar name={nameOf(path)} detail={quality} look="clear" /></div>{/if}
+    {#if playlist}<Playlist {paths} current={path} seconds={duration} onpick={(p) => { if (p !== path) load(p); }} />{/if}
+
+    <div class="bar glass chrome">
+      <SeekBar {time} {duration} {cached} {chapters} onseek={seek} />
+      <div class="row">
+        <button class="icon-btn" aria-label="Previous" title="Previous (B)" onclick={() => step(-1)}><Icon name="previous" /></button>
+        <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
+        <button class="icon-btn" aria-label="Next" title="Next (N)" disabled={index < 0 || index >= paths.length - 1} onclick={() => step(1)}><Icon name="next" /></button>
+        <button class="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)" onclick={() => set('mute', !muted)}><Icon name={muted || !volume ? 'muted' : 'volume'} /></button>
+        <input class="volume" type="range" min="0" max="100" aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : volume}%" oninput={(e) => setVolume(e.currentTarget.valueAsNumber)} />
+        <span class="space"></span>
+
+        <div class="holder">
+          <button class={['speed', { on: menu === 'speed' }]} aria-haspopup="menu" aria-expanded={menu === 'speed'} onclick={() => (menu = menu === 'speed' ? null : 'speed')}>{Number.isInteger(speed) ? speed.toFixed(1) : speed}x<span>&nbsp;speed</span></button>
+          {#if menu === 'speed'}
+            <div class="menu glass" role="menu">
+              {#each speeds as s (s)}<button role="menuitemradio" aria-checked={s === speed} onclick={() => { set('speed', s); menu = null; }}><i>{#if s === speed}<Icon name="check" size={16} />{/if}</i>{s}x</button>{/each}
+            </div>
+          {/if}
+        </div>
+        <div class="holder">
+          <button class={['icon-btn', { on: menu === 'sub' }]} aria-label="Subtitles" title="Subtitles (C)" aria-haspopup="menu" aria-expanded={menu === 'sub'} onclick={() => (menu = menu === 'sub' ? null : 'sub')}><Icon name="subtitles" /></button>
+          {#if menu === 'sub'}
+            <div class="menu glass" role="menu">
+              <button role="menuitemradio" aria-checked={!subs.some((t) => t.selected)} onclick={() => { set('sid', 'no'); menu = null; }}><i>{#if !subs.some((t) => t.selected)}<Icon name="check" size={16} />{/if}</i>Off</button>
+              {#each subs as t, n (t.id)}<button role="menuitemradio" aria-checked={!!t.selected} onclick={() => { set('sid', String(t.id)); menu = null; }}><i>{#if t.selected}<Icon name="check" size={16} />{/if}</i>{trackName(t, n + 1)}</button>{/each}
+              <hr />
+              <button role="menuitem" onclick={browseSubtitle}><i><Icon name="plus" size={16} /></i>Load a file...</button>
+            </div>
+          {/if}
+        </div>
+        <div class="holder">
+          <button class={['icon-btn', { on: menu === 'audio' }]} aria-label="Audio track" title="Audio track (A)" aria-haspopup="menu" aria-expanded={menu === 'audio'} onclick={() => (menu = menu === 'audio' ? null : 'audio')}><Icon name="audio" /></button>
+          {#if menu === 'audio'}
+            <div class="menu glass" role="menu">
+              {#each audio as t, n (t.id)}<button role="menuitemradio" aria-checked={!!t.selected} onclick={() => { set('aid', String(t.id)); menu = null; }}><i>{#if t.selected}<Icon name="check" size={16} />{/if}</i>{trackName(t, n + 1)}</button>{:else}<p>No audio in this video</p>{/each}
+            </div>
+          {/if}
+        </div>
+        <button class="icon-btn" aria-label="Take screenshot" title="Screenshot (S)" onclick={screenshot}><Icon name="camera" /></button>
+        <button class="icon-btn" aria-label="Mini player" title="Mini player (I)" onclick={toggleMini}><Icon name="mini" /></button>
+        <button class={['icon-btn', { on: playlist }]} aria-label="Playlist" title="Playlist (P)" aria-pressed={playlist} onclick={() => (playlist = !playlist)}><Icon name="playlist" /></button>
+        <button class="icon-btn full" aria-label="Full screen" title="Full screen (F)" onclick={toggleFull}><Icon name="fullscreen" /></button>
+      </div>
+    </div>
+  {/if}
+</div>
+<Toast bind:this={toast} />
+
+<style>
+  .screen { position: absolute; inset: 0; color: #fff; container-type: inline-size; }
+  .screen.hidden { cursor: none; }
+  .surface { position: absolute; inset: 0; }
+  .chrome { transition: opacity 0.18s; }
+  .hidden .chrome { opacity: 0; pointer-events: none; }
+  .hidden .chrome:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+  .head { position: absolute; inset: 0 0 auto; }
+  .bar { position: absolute; left: 20px; right: 20px; bottom: 20px; padding: 18px 22px 12px; border-radius: 24px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .play, .play:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+  .space { flex: 1; }
+  .volume { appearance: none; width: 96px; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+  .volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--fill), rgba(255, 255, 255, 0.25) var(--fill)); }
+  .volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; }
+  .volume:hover::-webkit-slider-thumb, .volume:focus-visible::-webkit-slider-thumb { opacity: 1; }
+  .speed { height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; font-size: 13px; white-space: nowrap; }
+  .speed:hover, .speed.on { background: rgba(255, 255, 255, 0.12); }
+  .holder { position: relative; }
+  .menu { position: absolute; bottom: 56px; right: 0; min-width: 170px; max-height: 50vh; overflow-y: auto; padding: 6px; border-radius: 16px; background: rgba(22, 12, 40, 0.94); }
+  .menu button { width: 100%; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 8px; border: 0; border-radius: 10px; background: transparent; font-size: 13px; text-align: left; white-space: nowrap; }
+  .menu button:hover { background: rgba(255, 255, 255, 0.1); }
+  .menu button[aria-checked='true'] { color: var(--accent); }
+  .menu i { width: 16px; display: inline-flex; }
+  .menu hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--line); }
+  .menu p { margin: 8px 12px; font-size: 13px; opacity: 0.8; white-space: nowrap; }
+  .small { position: absolute; inset: auto 0 10px; display: flex; justify-content: center; gap: 6px; }
+  .small .icon-btn:not(.play) { background: var(--glass); }
+  .failure { position: absolute; inset: 40% 40px auto; text-align: center; font-size: 16px; }
+  @container (max-width: 760px) { .volume, .speed span { display: none; } .bar { left: 10px; right: 10px; bottom: 10px; padding: 14px 12px 8px; } .row { gap: 0; } }
+</style>
