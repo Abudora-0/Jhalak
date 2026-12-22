@@ -8,7 +8,7 @@
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
-  import { clock, describe, trackName, type Track } from './format';
+  import { clock, describe, shift, trackName, type Track } from './format';
   import Playlist from './Playlist.svelte';
   import { recall, remember } from './resume';
   import SeekBar, { type Chapter } from './SeekBar.svelte';
@@ -39,11 +39,16 @@
   let shape = $state({ w: 0, h: 0, codec: '' });
   let loaded = $state(false);
   let atEnd = $state(false);
+  let again = $state(false); // the whole video repeats
+  let part = $state.raw<{ from: number; to: number | null } | null>(null); // the part that repeats
+  let subScale = $state(Number(localStorage.getItem('subScale') ?? 1));
+  let subDelay = $state(0);
+  let audioDelay = $state(0);
   let replay = false;
   let failure = $state('');
 
   let playlist = $state(false);
-  let menu = $state<'speed' | 'sub' | 'audio' | null>(null);
+  let menu = $state<'speed' | 'repeat' | 'sub' | 'audio' | null>(null);
   let awake = $state(true);
   let mini = $state(false);
   let full = $state(false);
@@ -64,6 +69,56 @@
       replay = true;
       seek(0);
     } else set('pause', !paused);
+  }
+
+  function setAgain(on: boolean) {
+    again = on;
+    set('loop-file', on ? 'inf' : 'no');
+  }
+  function clearPart() {
+    if (!part) return;
+    part = null;
+    set('ab-loop-a', 'no');
+    set('ab-loop-b', 'no');
+  }
+  /** First the start, then the end, then off again. */
+  async function markPart() {
+    if (!duration) return;
+    if (!part) {
+      part = { from: time, to: null };
+      toast.show(`Repeat starts at ${clock(time)}. Press R at the end of the part.`);
+    } else if (part.to === null) {
+      const [from, to] = [Math.min(part.from, time), Math.max(part.from, time)];
+      if (to - from < 0.5) return toast.show('Move further before you mark the end');
+      part = { from, to };
+      await set('ab-loop-a', String(from));
+      await set('ab-loop-b', String(to));
+      // mpv only turns back when it reaches the end, and it may be past it already
+      seek(from);
+      toast.show(`Repeating ${clock(from)} to ${clock(to)}`);
+    } else {
+      clearPart();
+      toast.show('Repeat off');
+    }
+  }
+
+  function setSubScale(to: number) {
+    subScale = Math.round(Math.max(0.5, Math.min(3, to)) * 10) / 10;
+    localStorage.setItem('subScale', String(subScale));
+    set('sub-scale', subScale);
+  }
+  function setSubDelay(to: number) {
+    subDelay = Math.round(to * 10) / 10;
+    set('sub-delay', subDelay);
+  }
+  function setAudioDelay(to: number) {
+    audioDelay = Math.round(to * 10) / 10;
+    set('audio-delay', audioDelay);
+  }
+  function moveSubs(by: number) {
+    if (!subs.some((t) => t.selected)) return toast.show('Subtitles are off');
+    setSubDelay(subDelay + by);
+    toast.show(`Subtitles: ${shift(subDelay)}`);
   }
 
   // Subtitles move up while the controls cover the bottom of the picture
@@ -100,6 +155,10 @@
     atEnd = false;
     win.setTitle(nameOf(next));
     nowShowing(next);
+    // These belong to one video. Size and "repeat this video" stay.
+    clearPart();
+    if (subDelay) setSubDelay(0);
+    if (audioDelay) setAudioDelay(0);
     try {
       await setProperty('start', String(recall(next)));
       await command('loadfile', [next]);
@@ -134,7 +193,7 @@
             vo: 'gpu-next', 'gpu-api': 'd3d11', hwdec: 'auto-safe', 'keep-open': 'yes', 'force-window': 'yes',
             config: 'no', ytdl: 'no', osc: 'no', 'load-scripts': 'no', 'osd-level': 0,
             'input-default-bindings': 'no', 'input-vo-keyboard': 'no', 'input-cursor': 'no', 'cursor-autohide': 'no',
-            'sub-auto': 'fuzzy', volume, 'volume-max': 100,
+            'sub-auto': 'fuzzy', 'sub-scale': subScale, volume, 'volume-max': 100,
             'sub-font': 'Segoe UI', 'sub-font-size': 34, 'sub-border-style': 'background-box', 'sub-back-color': '#A6000000', 'sub-shadow-offset': 8,
           },
           observedProperties: observed,
@@ -262,7 +321,7 @@
       ArrowUp: () => setVolume(volume + 5), ArrowDown: () => setVolume(volume - 5), m: () => set('mute', !muted),
       f: toggleFull, F11: toggleFull, i: toggleMini, s: screenshot, p: () => (playlist = !playlist),
       n: () => step(1), b: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1),
-      c: nextSubtitle, a: nextAudio,
+      c: nextSubtitle, a: nextAudio, r: markPart, g: () => moveSubs(-0.1), h: () => moveSubs(0.1),
       '[': () => set('speed', Math.max(0.25, speed - 0.25)), ']': () => set('speed', Math.min(4, speed + 0.25)), Backspace: () => set('speed', 1),
       ',': () => command('frame-back-step'), '.': () => command('frame-step'),
       Home: () => seek(0), End: () => seek(duration - 1),
@@ -273,6 +332,15 @@
     if (run) { e.preventDefault(); run(); }
   }
 </script>
+
+{#snippet adjust(name: string, value: string, less: string, more: string, change: (by: number) => void, reset: () => void)}
+  <div class="adjust" role="group" aria-label={name}>
+    <span>{name}</span>
+    <button aria-label={less} title={less} onclick={() => change(-1)}><Icon name="minus" size={16} /></button>
+    <button class="value" title="Reset" onclick={reset}>{value}</button>
+    <button aria-label={more} title={more} onclick={() => change(1)}><Icon name="plus" size={16} /></button>
+  </div>
+{/snippet}
 
 <svelte:window {onkeydown} onpointermove={wake} />
 <svelte:document onpointerleave={() => { if (!paused) awake = false; }} />
@@ -296,7 +364,7 @@
     {#if playlist}<Playlist {paths} current={path} seconds={duration} onpick={(p) => { if (p !== path) load(p); }} />{/if}
 
     <div class="bar glass chrome">
-      <SeekBar {time} {duration} {cached} {chapters} onseek={seek} />
+      <SeekBar {time} {duration} {cached} {chapters} {part} onseek={seek} />
       <div class="row">
         <button class="icon-btn" aria-label="Previous" title="Previous (B)" onclick={() => step(-1)}><Icon name="previous" /></button>
         <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
@@ -314,6 +382,17 @@
           {/if}
         </div>
         <div class="holder">
+          <button class={['icon-btn', { on: menu === 'repeat' || again || part }]} aria-label="Repeat" title="Repeat (R marks a part)" aria-haspopup="menu" aria-expanded={menu === 'repeat'} onclick={() => (menu = menu === 'repeat' ? null : 'repeat')}><Icon name="repeat" /></button>
+          {#if menu === 'repeat'}
+            <div class="menu glass" role="menu">
+              <button role="menuitemcheckbox" aria-checked={again} onclick={() => { setAgain(!again); menu = null; }}><i>{#if again}<Icon name="check" size={16} />{/if}</i>Repeat this video</button>
+              <hr />
+              <button role="menuitem" onclick={() => { markPart(); menu = null; }}><i></i>{!part ? 'Repeat a part from here' : part.to === null ? 'End the part here' : 'Stop repeating the part'}</button>
+              {#if part && part.to === null}<button role="menuitem" onclick={() => { clearPart(); menu = null; }}><i></i>Forget the start</button>{/if}
+            </div>
+          {/if}
+        </div>
+        <div class="holder">
           <button class={['icon-btn', { on: menu === 'sub' }]} aria-label="Subtitles" title="Subtitles (C)" aria-haspopup="menu" aria-expanded={menu === 'sub'} onclick={() => (menu = menu === 'sub' ? null : 'sub')}><Icon name="subtitles" /></button>
           {#if menu === 'sub'}
             <div class="menu glass" role="menu">
@@ -321,6 +400,9 @@
               {#each subs as t, n (t.id)}<button role="menuitemradio" aria-checked={!!t.selected} onclick={() => { set('sid', String(t.id)); menu = null; }}><i>{#if t.selected}<Icon name="check" size={16} />{/if}</i>{trackName(t, n + 1)}</button>{/each}
               <hr />
               <button role="menuitem" onclick={browseSubtitle}><i><Icon name="plus" size={16} /></i>Load a file...</button>
+              <hr />
+              {@render adjust('Size', `${Math.round(subScale * 100)}%`, 'Smaller subtitles', 'Larger subtitles', (by) => setSubScale(subScale + by * 0.1), () => setSubScale(1))}
+              {@render adjust('Timing', shift(subDelay), 'Subtitles earlier', 'Subtitles later', (by) => setSubDelay(subDelay + by * 0.1), () => setSubDelay(0))}
             </div>
           {/if}
         </div>
@@ -329,6 +411,10 @@
           {#if menu === 'audio'}
             <div class="menu glass" role="menu">
               {#each audio as t, n (t.id)}<button role="menuitemradio" aria-checked={!!t.selected} onclick={() => { set('aid', String(t.id)); menu = null; }}><i>{#if t.selected}<Icon name="check" size={16} />{/if}</i>{trackName(t, n + 1)}</button>{:else}<p>No audio in this video</p>{/each}
+              {#if audio.length}
+                <hr />
+                {@render adjust('Timing', shift(audioDelay), 'Audio earlier', 'Audio later', (by) => setAudioDelay(audioDelay + by * 0.1), () => setAudioDelay(0))}
+              {/if}
             </div>
           {/if}
         </div>
@@ -367,6 +453,10 @@
   .menu button[aria-checked='true'] { color: var(--accent); }
   .menu i { width: 16px; display: inline-flex; }
   .menu hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--line); }
+  .adjust { display: flex; align-items: center; padding-left: 32px; font-size: 13px; }
+  .adjust span { flex: 1; padding-right: 16px; }
+  .menu .adjust button { width: 34px; justify-content: center; padding: 0; }
+  .menu .adjust .value { width: 92px; font-variant-numeric: tabular-nums; }
   .menu p { margin: 8px 12px; font-size: 13px; opacity: 0.8; white-space: nowrap; }
   .small { position: absolute; inset: auto 0 10px; display: flex; justify-content: center; gap: 6px; }
   .small .icon-btn:not(.play) { background: var(--glass); }

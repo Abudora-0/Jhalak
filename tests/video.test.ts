@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clock, describe, resumeAt, trackName } from '../src/video/format.ts';
+import { clock, describe, resumeAt, shift, trackName } from '../src/video/format.ts';
 
 test('clock', () => {
   assert.deepEqual([0, 59.9, 767, 3661].map(clock), ['0:00', '0:59', '12:47', '1:01:01']);
@@ -22,4 +22,7 @@ test('resume skips the start and the end', () => {
   assert.equal(resumeAt(5, 600), null);
   assert.equal(resumeAt(300, 600), 300);
   assert.equal(resumeAt(590, 600), null);
+});
+test('timing in words', () => {
+  assert.deepEqual([0, 0.3, -1.2].map(shift), ['In step', '0.3 s later', '1.2 s earlier']);
 });

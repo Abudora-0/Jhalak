@@ -5,8 +5,8 @@
 <script lang="ts">
   import { clock } from './format';
 
-  let { time, duration, cached, chapters, onseek }: {
-    time: number; duration: number; cached: number; chapters: Chapter[]; onseek: (to: number, exact?: boolean) => void;
+  let { time, duration, cached, chapters, part, onseek }: {
+    time: number; duration: number; cached: number; chapters: Chapter[]; part: { from: number; to: number | null } | null; onseek: (to: number, exact?: boolean) => void;
   } = $props();
 
   let hover = $state<{ x: number; at: number } | null>(null);
@@ -49,6 +49,7 @@
       <div class="done" style:width="{share(time)}%"></div>
       {#each chapters as c (c.time)}{#if c.time > 0.5}<i style:left="{share(c.time)}%"></i>{/if}{/each}
     </div>
+    {#if part}<div class="part" style:left="{share(part.from)}%" style:width="{part.to === null ? 0 : share(part.to) - share(part.from)}%"></div>{/if}
     <div class="knob" style:left="{share(time)}%"></div>
     {#if hover && duration}<output style:left="{hover.x}px">{clock(hover.at)}{#if chapterAt(hover.at)}<b>{chapterAt(hover.at)}</b>{/if}</output>{/if}
   </div>
@@ -64,6 +65,7 @@
   .cached, .done { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: rgba(255, 255, 255, 0.3); }
   .done { background: var(--accent); }
   i { position: absolute; top: 0; width: 3px; height: 6px; background: #1b0f31; }
+  .part { position: absolute; top: 3px; height: 18px; min-width: 3px; border: solid #ffc3e1; border-width: 0 3px; border-radius: 3px; background: rgba(255, 195, 225, 0.28); pointer-events: none; }
   .knob { position: absolute; top: 4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; }
   output { position: absolute; bottom: 30px; transform: translateX(-50%); padding: 5px 10px; border-radius: 10px; background: #160c28; border: 1px solid var(--glass-line); white-space: nowrap; pointer-events: none; }
   output b { margin-left: 8px; font-weight: 400; opacity: 0.75; }

@@ -31,3 +31,9 @@ export function trackName(t: Track, n: number): string {
 export function resumeAt(time: number, duration: number): number | null {
   return time > 10 && duration - time > Math.max(15, duration * 0.03) ? time : null;
 }
+
+/** How far subtitles or audio are moved, in words. */
+export function shift(seconds: number): string {
+  if (!seconds) return 'In step';
+  return `${Math.abs(seconds).toFixed(1)} s ${seconds < 0 ? 'earlier' : 'later'}`;
+}
