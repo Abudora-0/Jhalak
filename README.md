@@ -17,8 +17,8 @@
   <img alt="Tauri 2, Rust, Svelte 5" src="https://img.shields.io/badge/built%20with-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20Svelte%205-cdbcff?style=flat-square&labelColor=120a24">
 </p>
 
-<!-- website: link added when the site is deployed -->
 <p align="center">
+  <a href="https://jhalak-teal.vercel.app">Website</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/releases/latest">Download</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
 </p>
