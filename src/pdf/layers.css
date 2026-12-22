@@ -1,0 +1,51 @@
+/* PDF.js puts real text and form fields over the page picture. These rules place and theme them. */
+.textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute; inset: 0; overflow: clip; line-height: 1; text-align: initial; transform-origin: 0 0;
+  text-size-adjust: none; forced-color-adjust: none;
+}
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgba(91, 63, 209, 0.3); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.highlighting .textLayer ::selection { background: rgba(255, 130, 185, 0.4); }
+
+.annotationLayer { color-scheme: only light; position: absolute; top: 0; left: 0; pointer-events: none; transform-origin: 0 0; }
+.annotationLayer section { position: absolute; pointer-events: auto; transform-origin: 0 0; user-select: none; }
+.busy .annotationLayer section { pointer-events: none; }
+.annotationLayer .annotationContent { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+.annotationLayer :is(.linkAnnotation, .pushButton) > a { position: absolute; inset: 0; }
+.annotationLayer .linkAnnotation > a:hover { background: rgba(91, 63, 209, 0.14); border-radius: 3px; }
+.annotationLayer :is(.textWidgetAnnotation :is(input, textarea), .choiceWidgetAnnotation select, .buttonWidgetAnnotation:is(.checkBox, .radioButton) input) {
+  appearance: none; width: 100%; height: 100%; margin: 0; padding: 0 3px; vertical-align: top;
+  border: 1px solid rgba(91, 63, 209, 0.35); border-radius: 3px; background: rgba(91, 63, 209, 0.09); color: #1b0f31;
+  font: calc(9px * var(--total-scale-factor)) sans-serif; user-select: text;
+}
+.annotationLayer :is(input, textarea, select):hover { border-color: #5b3fd1; }
+.annotationLayer :is(input, textarea, select):focus { background: #fff; border-color: #5b3fd1; outline: 2px solid rgba(91, 63, 209, 0.35); outline-offset: 0; }
+.annotationLayer :is(input, textarea, select):disabled { background: none; border-color: transparent; cursor: not-allowed; }
+.annotationLayer textarea { resize: none; }
+.annotationLayer .choiceWidgetAnnotation select:not([size], [multiple]) {
+  padding-right: 16px; background-repeat: no-repeat; background-position: right 5px center; background-size: 9px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235b3fd1' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+.annotationLayer .checkBox input:checked {
+  background: #fff center / 80% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l5 5L20 7' fill='none' stroke='%235b3fd1' stroke-width='4'/%3E%3C/svg%3E");
+}
+.annotationLayer .radioButton input { border-radius: 50%; }
+.annotationLayer .radioButton input:checked { background: radial-gradient(#5b3fd1 45%, #fff 50%); }
+.annotationLayer .textWidgetAnnotation input.comb {
+  --comb-width: 0px;
+  font-family: monospace; padding: 0; letter-spacing: calc(var(--comb-width) - 1ch);
+  text-indent: calc(var(--comb-offset, 0) * var(--comb-width) + (var(--comb-width) - 1ch) / 2);
+}
+.annotationLayer :is(.popupAnnotation, .overlaidText) { display: none; }
