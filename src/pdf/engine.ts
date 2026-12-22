@@ -5,7 +5,7 @@ import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
 const assets = new URL('/pdfjs/', location.href).href;
 
-export interface OpenPdf { proxy: PDFDocumentProxy; bytes: Uint8Array; password?: string; locked: boolean }
+export interface OpenPdf { proxy: PDFDocumentProxy; bytes: Uint8Array; password?: string; locked: boolean; printable: boolean }
 
 /** `ask` is called for locked files, with true when the last password was wrong. Null gives up. */
 export async function openPdf(bytes: Uint8Array, ask: (wrong: boolean) => Promise<string | null>): Promise<OpenPdf> {
@@ -34,7 +34,8 @@ export async function openPdf(bytes: Uint8Array, ask: (wrong: boolean) => Promis
   const allowed = await proxy.getPermissions();
   // The owner of a file can forbid changes to it
   const locked = allowed !== null && !allowed.has(pdfjs.PermissionFlag.MODIFY_CONTENTS);
-  return { proxy, bytes, password, locked };
+  const printable = allowed === null || allowed.has(pdfjs.PermissionFlag.PRINT);
+  return { proxy, bytes, password, locked, printable };
 }
 
 export { pdfjs };

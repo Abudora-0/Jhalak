@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { PDFDocument, PDFName, StandardFonts, type PDFArray, type PDFDict } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, StandardFonts, type PDFArray, type PDFDict } from '@cantoo/pdf-lib';
 import { buildPdf } from '../src/pdf/export.ts';
 import { bounds, moved, place, reorder, type Mark, type PageRef } from '../src/pdf/marks.ts';
+import { entryAt, flatten, openEntries } from '../src/pdf/outline.ts';
 
 const segoe = async () => new Uint8Array(await readFile('C:/Windows/Fonts/segoeui.ttf'));
 
@@ -113,4 +114,62 @@ test('a file with an owner password only can be saved', async () => {
   await doc.encrypt({ ownerPassword: 'owner', userPassword: '' });
   const out = await buildPdf([{ bytes: await doc.save() }], [{ id: '1', source: 0, index: 0, turn: 90, marks: [] }], async () => new Uint8Array());
   assert.equal((await PDFDocument.load(out)).getPage(0).getRotation().angle, 90);
+});
+
+/** Everything readable in a file: its streams unpacked, and its other objects as text. */
+async function contents(bytes: Uint8Array): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  return doc.context.enumerateIndirectObjects()
+    .map(([, o]) => (o instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(o).decode()) : String(o))).join('\n');
+}
+const hex = (s: string) => Buffer.from(s, 'latin1').toString('hex').toUpperCase();
+
+test('a removed page leaves nothing behind', async () => {
+  // Page 2 holds the form, and page 1 links to it
+  const doc = await PDFDocument.load(await sample([100, 200, 300], true));
+  doc.getPage(0).node.addAnnot(doc.context.register(doc.context.obj({
+    Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9], Dest: [doc.getPage(1).ref, PDFName.of('Fit')],
+  })));
+  const bytes = await doc.save();
+  assert.ok((await contents(bytes)).includes(hex('Width 200')));
+
+  const saved = await buildPdf([{ bytes }], refs([[0, 0], [0, 2]]), segoe);
+  const out = await PDFDocument.load(saved);
+  assert.deepEqual(widths(out), [100, 300]);
+  assert.equal(out.getForm().getFields().length, 0);
+  const text = await contents(saved);
+  assert.ok(!text.includes(hex('Width 200')) && !text.includes('Ayesha') && !text.includes(hex('Ayesha')));
+  assert.ok(text.includes(hex('Width 100')) && text.includes(hex('Width 300')));
+});
+
+test('removing one page keeps the form on another', async () => {
+  const bytes = await sample([100, 200, 300], true);
+  const out = await PDFDocument.load(await buildPdf([{ bytes }], refs([[0, 1], [0, 2]]), segoe));
+  assert.deepEqual(widths(out), [200, 300]);
+  assert.equal(out.getForm().getTextField('name').getText(), 'Ayesha');
+});
+
+test('a merged page does not bring the pages it links to', async () => {
+  const other = await PDFDocument.load(await sample([500, 600]));
+  other.getPage(0).node.addAnnot(other.context.register(other.context.obj({
+    Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9], Dest: [other.getPage(1).ref, PDFName.of('Fit')],
+  })));
+  const saved = await buildPdf([{ bytes: await sample([100]) }, { bytes: await other.save() }], refs([[0, 0], [1, 0]]), segoe);
+  assert.deepEqual(widths(await PDFDocument.load(saved)), [100, 500]);
+  assert.ok(!(await contents(saved)).includes(hex('Width 600')));
+});
+
+test('contents open and close', () => {
+  const item = (title: string, items: object[] = [], count?: number) => ({ title, dest: null, url: null, count, items });
+  const list = flatten([item('One', [item('1.1', [item('1.1.1')]), item('1.2')]), item(' ', [item('2.1')], -1)] as never);
+  assert.deepEqual(list.map((e) => [e.title, e.depth, e.parent]), [['One', 0, -1], ['1.1', 1, 0], ['1.1.1', 2, 1], ['1.2', 1, 0], ['Untitled', 0, -1], ['2.1', 1, 4]]);
+  assert.deepEqual(list.map((e) => e.closed), [false, false, false, false, true, false]);
+  assert.deepEqual(openEntries(list, new Set([1, 4])), [0, 1, 3, 4]);
+  assert.deepEqual(openEntries(list, new Set([0])), [0, 4, 5]);
+});
+
+test('the current entry is the last one that has started', () => {
+  assert.equal(entryAt([0, 2, 2, undefined, 7], 1), 0);
+  assert.equal(entryAt([0, 2, 2, undefined, 7], 5), 2);
+  assert.equal(entryAt([3, -1], 1), -1);
 });

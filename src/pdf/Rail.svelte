@@ -1,12 +1,15 @@
 <script lang="ts">
   import Icon from '../lib/Icon.svelte';
+  import Contents from './Contents.svelte';
   import type { OpenPdf } from './engine';
   import type { PageRef } from './marks';
+  import type { Entry } from './outline';
   import Thumb from './Thumb.svelte';
 
-  let { pages, docs, current, canEdit, onpick, onmove, onmerge, onrotate }: {
+  let { pages, docs, current, canEdit, outline, starts, onpick, onmove, onmerge, onrotate, onremove, oncontents }: {
     pages: PageRef[]; docs: OpenPdf[]; current: number; canEdit: boolean;
     onpick: (index: number) => void; onmove: (id: string, to: number) => void; onmerge: (at: number) => void; onrotate: (index: number) => void;
+    onremove: (index: number) => void; outline: Entry[]; starts: (number | undefined)[]; oncontents: (entry: Entry) => void;
   } = $props();
 
   const STEP = 158;
@@ -17,6 +20,7 @@
   let drag = $state<{ id: string; y: number; to: number } | null>(null);
   let menu = $state<{ x: number; y: number; at: number } | null>(null);
   let menuBox = $state<HTMLElement>();
+  let contents = $state(false);
 
   const first = $derived(Math.max(0, Math.floor((scroll - TOP) / STEP) - 1));
   const visible = $derived(pages.slice(first, first + Math.ceil(height / STEP) + 3));
@@ -64,9 +68,10 @@
     else if (!canEdit) return;
     else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); onmove(page.id, index - 1); }
     else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); onmove(page.id, index + 2); }
+    else if (e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); onremove(index); }
   }
 
-  const open = (x: number, y: number, at: number) => canEdit && (menu = { x, y: Math.min(y, innerHeight - 230), at });
+  const open = (x: number, y: number, at: number) => canEdit && (menu = { x, y: Math.min(y, innerHeight - 280), at });
   function run(action: (at: number) => void) {
     const at = menu!.at;
     menu = null;
@@ -74,7 +79,14 @@
   }
 </script>
 
-<nav aria-label="Pages">
+<nav aria-label="Pages" class={{ wide: contents }}>
+  {#if outline.length}
+    <div class="views">
+      <button aria-pressed={!contents} onclick={() => (contents = false)}>Pages</button>
+      <button aria-pressed={contents} onclick={() => (contents = true)}>Contents</button>
+    </div>
+  {/if}
+  {#if contents}<Contents entries={outline} {starts} {current} onpick={oncontents} />{:else}
   <div class="list" bind:this={list} bind:clientHeight={height} onscroll={() => (scroll = list!.scrollTop)}>
     <div style:height="{TOP + pages.length * STEP}px">
       {#each visible as page, i (page.id)}
@@ -88,9 +100,10 @@
       {#if drag}<div class="line" style:top="{TOP + drag.to * STEP - 9}px"></div>{/if}
     </div>
   </div>
-  <button class="more" disabled={!canEdit} aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - 190, current); }}>
+  <button class="more" disabled={!canEdit} aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - 242, current); }}>
     <Icon name="more" />Pages
   </button>
+  {/if}
 </nav>
 
 {#if menu}
@@ -108,11 +121,16 @@
     <button role="menuitem" onclick={() => run(onrotate)}><Icon name="rotate" size={18} />Rotate page {menu.at + 1}</button>
     <button role="menuitem" disabled={menu.at === 0} onclick={() => run((at) => onmove(pages[at].id, at - 1))}><Icon name="up" size={18} />Move up</button>
     <button role="menuitem" disabled={menu.at === pages.length - 1} onclick={() => run((at) => onmove(pages[at].id, at + 2))}><Icon name="down" size={18} />Move down</button>
+    <button role="menuitem" disabled={pages.length === 1} onclick={() => run(onremove)}><Icon name="trash" size={18} />Remove page {menu.at + 1}</button>
   </div>
 {/if}
 
 <style>
   nav { width: 150px; flex: none; display: flex; flex-direction: column; background: #e1ddee; }
+  nav.wide { width: 260px; }
+  .views { flex: none; display: flex; gap: 2px; margin: 10px 8px 0; padding: 3px; border-radius: 12px; background: rgba(27, 15, 49, 0.08); }
+  .views button { flex: 1; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; font-size: 12px; }
+  .views button[aria-pressed='true'] { background: #fff; font-weight: 500; }
   .list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
   .list > div { position: relative; }
   .item { position: absolute; left: 27px; width: 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; cursor: pointer; touch-action: none; }

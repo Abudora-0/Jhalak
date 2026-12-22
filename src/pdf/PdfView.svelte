@@ -7,11 +7,14 @@
   import { fileUrl, folderOf, nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import type { IconName } from '../lib/icons';
+  import { printSheets } from '../lib/print';
+  import { recent } from '../lib/recent';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
   import { openPdf, type OpenPdf } from './engine';
   import './layers.css';
   import { reorder, type Mark, type PageRef } from './marks';
+  import { findTarget, readOutline, type Entry, type Target } from './outline';
   import Page, { type Tool } from './Page.svelte';
   import PasswordDialog from './PasswordDialog.svelte';
   import Rail from './Rail.svelte';
@@ -24,6 +27,7 @@
 
   const PT = 96 / 72; // CSS pixels per point at 100%
   const GAP = 20;
+  const places = recent<number>('pdf-pages');
   const tools: { id: Exclude<Tool, null>; label: string; icon: IconName }[] = [
     { id: 'highlight', label: 'Highlight', icon: 'highlight' }, { id: 'text', label: 'Add text', icon: 'text' },
     { id: 'draw', label: 'Draw', icon: 'draw' }, { id: 'sign', label: 'Sign', icon: 'sign' },
@@ -37,6 +41,7 @@
   let future = $state.raw<PageRef[][]>([]);
   let sizes = $state.raw<Record<string, { w: number; h: number }>>({}); // points, by "source:index", before added turns
   let savedPages = $state.raw<PageRef[]>([]);
+  let original: PageRef[] = []; // as the file was opened
   let formsChanged = $state(false);
   let saveTo = $state<string | null>(null); // set by the first save
   let saving = $state(false);
@@ -59,6 +64,14 @@
   let texts = $state.raw<Record<string, PageText>>({});
   let hit = $state(0);
   let searchBox = $state<HTMLInputElement>();
+  let pageBox = $state<HTMLInputElement>();
+
+  let outline = $state.raw<Entry[]>([]);
+  let targets = $state.raw<(Target | null)[]>([]);
+  let night = $state(localStorage.getItem('night') === 'on');
+  let asking = $state(false); // for a page number
+  let printing = $state(false);
+  let stopPrint = false;
 
   let dialog: Dialog;
   let password: PasswordDialog;
@@ -121,14 +134,46 @@
     },
     executeSetOCGState() {},
     async goToDestination(dest: string | unknown[]) {
-      const doc = docs[0].proxy;
-      const target = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
-      if (!target) return;
-      const ref = target[0];
-      const index = typeof ref === 'number' ? ref : await doc.getPageIndex(ref as Parameters<typeof doc.getPageIndex>[0]);
-      go(pages.findIndex((p) => p.source === 0 && p.index === index));
+      const target = await findTarget(docs[0].proxy, dest);
+      if (target) goTo(target);
     },
   };
+  const whereIs = (index: number) => pages.findIndex((p) => p.source === 0 && p.index === index);
+  async function goTo({ page, left, top: up }: Target) {
+    const at = whereIs(page);
+    if (at < 0) return toast.show('That page was removed');
+    let down = 0;
+    if (up !== null) {
+      const p = await docs[0].proxy.getPage(page + 1);
+      down = p.getViewport({ scale, rotation: (p.rotate + pages[at].turn) % 360 }).convertToViewportPoint(left ?? 0, up)[1];
+    }
+    const box = layout.list[at];
+    // Near the top, the edge of the page is a better place to stop
+    area?.scrollTo({ top: down < 120 ? box.y - GAP : box.y + Math.min(down, box.h) - 40 });
+  }
+
+  const starts = $derived(targets.map((t) => (t ? whereIs(t.page) : undefined)));
+  async function readContents() {
+    const { proxy } = docs[0];
+    const entries = await readOutline(proxy);
+    outline = entries;
+    targets = await Promise.all(entries.map((e) => findTarget(proxy, e.dest).catch(() => null)));
+  }
+  function openEntry(e: Entry) {
+    if (e.url) followLink(e.url);
+    else if (e.dest) linkService.goToDestination(e.dest).catch(() => toast.show('This entry leads nowhere', true));
+  }
+
+  $effect(() => localStorage.setItem('night', night ? 'on' : 'off'));
+  // The next time this file opens, it opens here
+  $effect(() => {
+    const p = pages[current];
+    if (!p || p.source !== 0) return;
+    // After an overwrite the file has the new page order
+    const page = saveTo === file.path ? current : p.index;
+    const timer = setTimeout(() => places.set(file.path, page || null), 400);
+    return () => clearTimeout(timer);
+  });
   async function followLink(url: string) {
     const answer = await dialog.open({ title: 'Open this link?', body: url, choices: [{ label: 'Open in browser', value: 'open', look: 'main' }] });
     if (answer) invoke('open_link', { url }).catch((e) => toast.show(String(e), true));
@@ -168,10 +213,17 @@
     win.setTitle(file.name);
     (async () => {
       try {
-        pages = savedPages = await add(file.path);
+        pages = savedPages = original = await add(file.path);
         if (docs[0].locked) toast.show('The owner of this PDF does not allow changes');
         const width = sizes['0:0'].w * PT;
         if (width > areaW - 40) zoom = Math.max(0.25, (areaW - 40) / width);
+        readContents().catch(() => {}); // a damaged outline is no reason to stop
+        const last = places.get(file.path);
+        if (last && last < pages.length) {
+          await tick();
+          go(last);
+          toast.show(`Back on page ${last + 1}`);
+        }
       } catch (e) {
         failure = e instanceof Error ? e.message : String(e);
       }
@@ -225,7 +277,9 @@
   }
 
   function go(index: number) {
-    if (area && layout.list[index]) area.scrollTo({ top: layout.list[index].y - GAP });
+    if (!area || !layout.list[index]) return;
+    area.scrollTo({ top: layout.list[index].y - GAP });
+    top = area.scrollTop; // the scroll event comes a frame later
   }
   async function setZoom(next: number, at = areaH / 2) {
     const anchor = layout.list.findIndex((b) => b.y + b.h + GAP > top + at);
@@ -247,6 +301,26 @@
     commit(next);
     await tick();
     go(next.findIndex((p) => p.id === id));
+  }
+  function removePage(index: number) {
+    finishTyping();
+    const id = pages[index]?.id;
+    if (!canEdit || !id || pages.length < 2) return;
+    selected = null;
+    commit(pages.filter((p) => p.id !== id));
+    toast.show(`Page ${index + 1} removed. Ctrl+Z brings it back.`);
+  }
+  async function askPage() {
+    if (!pages.length) return;
+    asking = true;
+    await tick();
+    pageBox?.select();
+  }
+  function answerPage(e: SubmitEvent) {
+    e.preventDefault();
+    const n = parseInt(pageBox?.value ?? '', 10);
+    asking = false;
+    if (n) go(Math.min(pages.length, Math.max(1, n)) - 1);
   }
   async function merge(after: number) {
     const picked = await pickFile({ multiple: true, title: 'Merge PDF files', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -332,6 +406,45 @@
     requestAnimationFrame(look);
   }
 
+  /** The file as it would be saved, with marks, form values and page order. */
+  async function build(state: PageRef[]) {
+    const sources = await Promise.all(docs.map(async (d) => ({
+      password: d.password,
+      bytes: d.proxy.annotationStorage.size ? await d.proxy.saveDocument() : d.bytes,
+    })));
+    const { buildPdf } = await import('./export');
+    const font = async () => new Uint8Array(await invoke<ArrayBuffer>('unicode_font'));
+    return buildPdf(sources, state, font);
+  }
+
+  async function print() {
+    if (printing || saving || !pages.length) return;
+    if (docs.some((d) => !d.printable)) return toast.show('The owner of this PDF does not allow printing', true);
+    finishTyping();
+    printing = true;
+    stopPrint = false;
+    let copy: OpenPdf | undefined;
+    try {
+      const { drawSheets } = await import('./print');
+      const count = pages.length;
+      const changed = pages !== original || docs.some((d) => d.proxy.annotationStorage.size);
+      copy = await openPdf(changed ? await build(pages) : docs[0].bytes, async () => docs[0].password ?? null);
+      let told = performance.now();
+      const sheets = await drawSheets(copy.proxy, (n) => {
+        if (performance.now() - told < 600) return;
+        told = performance.now();
+        toast.show(`Getting page ${n} of ${count} ready to print. Esc stops.`);
+      }, () => stopPrint);
+      if (!sheets) return toast.show('Printing stopped');
+      try { await printSheets(sheets, 'none'); } finally { sheets.forEach((url) => URL.revokeObjectURL(url)); }
+    } catch (e) {
+      toast.show(`Could not print. ${e instanceof Error ? e.message : e}`, true);
+    } finally {
+      copy?.proxy.loadingTask.destroy();
+      printing = false;
+    }
+  }
+
   async function save(): Promise<boolean> {
     if (saving || !canEdit) return false;
     finishTyping();
@@ -350,13 +463,7 @@
     saving = true;
     const state = pages;
     try {
-      const sources = await Promise.all(docs.map(async (d) => ({
-        password: d.password,
-        bytes: d.proxy.annotationStorage.size ? await d.proxy.saveDocument() : d.bytes,
-      })));
-      const { buildPdf } = await import('./export');
-      const font = async () => new Uint8Array(await invoke<ArrayBuffer>('unicode_font'));
-      const bytes = await buildPdf(sources, state, font);
+      const bytes = await build(state);
       await invoke('write_pdf', bytes, { headers: { path: encodeURIComponent(dest) } });
       saveTo = dest;
       savedPages = state;
@@ -376,15 +483,17 @@
     const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
-      const run = { s: save, f: openSearch, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1), pagedown: () => step(1), pageup: () => step(-1) }[k];
+      const run = { s: save, f: openSearch, g: askPage, p: print, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1), pagedown: () => step(1), pageup: () => step(-1) }[k];
       if (!run || (typing && (k === 'z' || k === 'y'))) return;
       e.preventDefault();
       run();
     } else if (e.key === 'Escape') {
-      if (searching) searching = false;
+      if (printing) stopPrint = true;
+      else if (searching) searching = false;
       else if (tool) tool = null;
       else selected = null;
     } else if (typing) return;
+    else if (k === 'd' && !e.altKey) night = !night;
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeSelected();
     else {
       const onButton = (e.target as HTMLElement).matches?.('button, a');
@@ -416,7 +525,16 @@
   <button class="icon-btn" aria-label="Zoom out" title="Zoom out (Ctrl -)" onclick={() => setZoom(zoom / 1.2)}><Icon name="minus" /></button>
   <button class="percent" aria-label="Fit width" title="Fit width" onclick={fitWidth}>{Math.round(zoom * 100)}%</button>
   <button class="icon-btn" aria-label="Zoom in" title="Zoom in (Ctrl +)" onclick={() => setZoom(zoom * 1.2)}><Icon name="plus" /></button>
-  <span class="count">Page {pages.length ? current + 1 : 0} of {pages.length}</span>
+  <button class={['icon-btn', { on: night }]} aria-label="Dark pages" aria-pressed={night} title="Dark pages (D)" onclick={() => (night = !night)}><Icon name="moon" /></button>
+  {#if asking}
+    <form class="ask" onsubmit={answerPage}>
+      <label>Page <input bind:this={pageBox} value={current + 1} inputmode="numeric" autocomplete="off" aria-label="Page number" onblur={() => (asking = false)}
+        onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); asking = false; } }} /></label> of {pages.length}
+    </form>
+  {:else}
+    <button class="count" title="Go to a page (Ctrl+G)" disabled={!pages.length} onclick={askPage}>Page {pages.length ? current + 1 : 0} of {pages.length}</button>
+  {/if}
+  <button class="icon-btn" aria-label="Print" title="Print (Ctrl+P)" disabled={!pages.length || printing} onclick={print}><Icon name="print" /></button>
   <button class="save" disabled={!canEdit || saving} title="Save (Ctrl+S)" onclick={save}><Icon name="save" /><span>{saving ? 'Saving...' : 'Save'}</span></button>
 </div>
 
@@ -424,8 +542,8 @@
   {#if failure}
     <p class="failure">{failure}</p>
   {:else}
-    <Rail {pages} {docs} {current} {canEdit} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} />
-    <div class="wrap">
+    <Rail {pages} {docs} {current} {canEdit} {outline} {starts} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} onremove={removePage} oncontents={openEntry} />
+    <div class={['wrap', { night }]}>
       <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={() => (top = area!.scrollTop)} {onwheel}
         role="presentation" onpointerup={() => { if (tool === 'highlight') setTimeout(highlightSelection); }}>
         <div class="sheet" style:height="{layout.height}px" style:min-width="{layout.width + 40}px">
@@ -488,16 +606,24 @@
   .space { flex: 1; }
   .percent { min-width: 48px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; font-size: 13px; }
   .percent:hover { background: #efedf6; }
-  .count { padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .count, .ask { height: 44px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+  .count { border: 0; border-radius: 12px; background: transparent; }
+  .count:hover:not(:disabled) { background: #efedf6; }
+  .ask { display: flex; align-items: center; gap: 6px; }
+  .ask input { width: 52px; height: 32px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: inherit; font: inherit; text-align: center; user-select: text; }
   .save { padding: 0 18px; background: #1b0f31; color: #fff; font-weight: 500; }
   .save:hover:not(:disabled) { background: #33205a; }
-  @container (max-width: 900px) { .tool span { display: none; } }
-  @container (max-width: 700px) { .count, .save span, i { display: none; } }
+  @container (max-width: 1160px) { .tool span { display: none; } }
+  @container (max-width: 860px) { .count, .save span, i { display: none; } }
   .body { flex: 1; min-height: 0; display: flex; }
   .failure { margin: auto; padding: 0 40px; text-align: center; }
   .wrap { flex: 1; min-width: 0; position: relative; }
   .area { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; }
   .sheet { position: relative; }
+  .night .area { background: #17102a; }
+  /* Turning the hue back keeps colours close to what they were */
+  .night .slot { filter: invert(0.9) hue-rotate(180deg); }
+  .night .slot :global(.page) { box-shadow: none; } /* it would glow */
   .slot { position: absolute; left: 50%; transform: translateX(-50%); }
   .options, .search {
     position: absolute; top: 14px; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; border-radius: 16px;

@@ -1,6 +1,6 @@
 import {
-  degrees, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFPageLeaf, PDFRawStream, StandardFonts,
-  type PDFDict, type PDFFont, type PDFImage, type PDFPage, type PDFRef,
+  degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFPageLeaf, PDFRawStream, PDFRef, PDFStream, StandardFonts,
+  type PDFFont, type PDFImage, type PDFObject, type PDFPage,
 } from '@cantoo/pdf-lib';
 import { ASCENT, bounds, LINE, place, STROKE, textLines, type Mark, type PageRef, type Sign, type Text } from './marks.ts';
 
@@ -126,6 +126,13 @@ class Painter {
   }
 }
 
+/** What pdf-lib could not read, as it stands in the file. */
+function rawText(object: PDFInvalidObject): string {
+  const raw = new Uint8Array(object.sizeInBytes());
+  object.copyBytesInto(raw, 0);
+  return new TextDecoder('latin1').decode(raw);
+}
+
 async function load({ bytes, password = '' }: Source): Promise<PDFDocument> {
   // An empty password opens files that have only an owner password
   const doc = await PDFDocument.load(bytes, { password, updateMetadata: false });
@@ -133,11 +140,7 @@ async function load({ bytes, password = '' }: Source): Promise<PDFDocument> {
   for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
     let type = '';
     if (object instanceof PDFRawStream) type = String(object.dict.get(PDFName.of('Type')));
-    else if (object instanceof PDFInvalidObject) {
-      const raw = new Uint8Array(object.sizeInBytes());
-      object.copyBytesInto(raw, 0);
-      if (/\/Type\s*\/XRef\b/.test(String.fromCharCode(...raw.subarray(0, 2000)))) type = '/XRef';
-    }
+    else if (object instanceof PDFInvalidObject && /\/Type\s*\/XRef\b/.test(rawText(object).slice(0, 2000))) type = '/XRef';
     if (type === '/XRef' || type === '/ObjStm') doc.context.delete(ref);
   }
   return doc;
@@ -163,6 +166,65 @@ function setPages(doc: PDFDocument, pages: PDFPage[]) {
   for (const page of pages) page.node.set(PDFName.of('Parent'), rootRef);
 }
 
+/** Takes fields out of a form list once their boxes are gone. */
+function pruneFields(doc: PDFDocument, fields: PDFArray) {
+  for (let i = fields.size() - 1; i >= 0; i--) {
+    const field = fields.lookup(i);
+    const kids = field instanceof PDFDict ? field.lookup(PDFName.of('Kids')) : undefined;
+    if (kids instanceof PDFArray) pruneFields(doc, kids);
+    if (!field || (kids instanceof PDFArray && !kids.size())) fields.remove(i);
+  }
+}
+
+/** Deletes everything that can no longer be reached from the start of the file. */
+function sweep(doc: PDFDocument) {
+  const { context } = doc;
+  const { Root, Info, Encrypt } = context.trailerInfo;
+  const used = new Set<PDFRef>();
+  const todo: (PDFObject | undefined)[] = [Root, Info, Encrypt];
+  while (todo.length) {
+    const object = todo.pop();
+    if (object instanceof PDFRef) {
+      if (used.has(object)) continue;
+      used.add(object);
+      todo.push(context.lookup(object));
+    } else if (object instanceof PDFDict) todo.push(...object.values());
+    else if (object instanceof PDFArray) todo.push(...object.asArray());
+    else if (object instanceof PDFStream) todo.push(object.dict);
+    else if (object instanceof PDFInvalidObject) {
+      for (const [, number, generation] of rawText(object).matchAll(/(\d+)\s+(\d+)\s+R\b/g)) todo.push(PDFRef.of(+number, +generation));
+    }
+  }
+  for (const [ref] of context.enumerateIndirectObjects()) if (!used.has(ref)) context.delete(ref);
+}
+
+/**
+ * Pages that are not in the list any more leave the file for good. Taking them out of the page tree
+ * is not enough: links and forms may still point to them, and their content could be recovered.
+ */
+function dropPages(doc: PDFDocument, kept: PDFPage[]) {
+  const { context } = doc;
+  const keep = new Set(kept.map((p) => p.ref));
+  const gone = new Set<PDFRef>();
+  for (const [ref, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFPageLeaf) || keep.has(ref)) continue;
+    for (const annotation of object.Annots()?.asArray() ?? []) if (annotation instanceof PDFRef) context.delete(annotation);
+    context.delete(ref);
+    gone.add(ref);
+  }
+  if (!gone.size) return;
+
+  const form = doc.catalog.lookup(PDFName.of('AcroForm'));
+  const fields = form instanceof PDFDict ? form.lookup(PDFName.of('Fields')) : undefined;
+  if (fields instanceof PDFArray) pruneFields(doc, fields);
+  // Screen reader tags can repeat the text of a page
+  for (const [, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict) || !gone.has(object.get(PDFName.of('Pg')) as PDFRef)) continue;
+    for (const key of ['ActualText', 'Alt', 'E', 'T']) object.delete(PDFName.of(key));
+  }
+  sweep(doc);
+}
+
 /** Writes the pages in their new order, with rotation and marks, on top of the first source. */
 export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont: () => Promise<Uint8Array>): Promise<Uint8Array> {
   const doc = await load(sources[0]);
@@ -181,6 +243,7 @@ export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont:
     }
     result = pages.map((p) => (p.source === 0 ? own[p.index] : others.get(p.source)!.get(p.index)!));
     setPages(doc, result);
+    dropPages(doc, result);
   }
 
   const painter = new Painter(doc, unicodeFont);
