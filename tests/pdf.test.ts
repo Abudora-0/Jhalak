@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, StandardFonts, type PDFArray, type PDFDict } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, PDFString, StandardFonts, type PDFArray, type PDFDict } from '@cantoo/pdf-lib';
 import { buildPdf } from '../src/pdf/export.ts';
 import { bounds, moved, place, reorder, type Mark, type PageRef } from '../src/pdf/marks.ts';
 import { entryAt, flatten, openEntries } from '../src/pdf/outline.ts';
@@ -140,6 +140,78 @@ test('a removed page leaves nothing behind', async () => {
   const text = await contents(saved);
   assert.ok(!text.includes(hex('Width 200')) && !text.includes('Ayesha') && !text.includes(hex('Ayesha')));
   assert.ok(text.includes(hex('Width 100')) && text.includes(hex('Width 300')));
+});
+
+/** Two pages that share everything files tend to share. What only page 2 uses is called "secret". */
+async function shared(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const { context } = doc;
+  const name = PDFName.of.bind(PDFName);
+  const text = (value: string) => PDFString.of(value);
+  const form = (value: string, dict = {}) => context.register(context.stream(`(${value}) Tj`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9], ...dict }));
+  const [one, two] = [doc.addPage([100, 400]), doc.addPage([200, 400])];
+
+  const resources = context.register(context.obj({}));
+  const nested = form('kept nested');
+  const outer = form('kept outer) Tj /Nested Do (', { Resources: resources });
+  const loose = form('kept loose) Tj /Inner Do (');
+  context.assign(resources, context.obj({
+    XObject: { 'A#20b': outer, Nested: nested, Loose: loose, Inner: form('kept inner'),
+      Hidden: form('secret picture) Tj /Deeper Do ('), Deeper: form('secret drawing') },
+    Properties: { Tag: { ActualText: text('secret property') } },
+    ColorSpace: { DefaultRGB: [name('CalRGB'), { WhitePoint: [1, 1, 1] }] },
+  }));
+  doc.catalog.Pages().set(name('Resources'), resources);
+  for (const page of [one, two]) page.node.delete(name('Resources'));
+  one.node.set(name('Contents'), context.register(context.flateStream('/A#20b Do /Loose Do')));
+  two.node.set(name('Contents'), context.register(context.flateStream('/Hidden Do /Span /Tag BDC (secret text) Tj EMC')));
+
+  // Tags name their page on the element, on the piece of content, or not at all
+  const tag = (dict: object) => context.register(context.obj({ Type: 'StructElem', S: 'P', ...dict } as never));
+  const marked = (page: typeof one) => ({ Type: 'MCR', Pg: page.ref, MCID: 0 });
+  const dead = tag({ ActualText: text('secret tag'), K: [marked(two)] });
+  const table = tag({ A: { O: 'Table', Summary: text('secret summary') }, Pg: two.ref, K: [0] });
+  const parent = tag({ Alt: text('secret parent'), K: [{ S: 'Span', ActualText: text('secret direct'), Pg: two.ref, K: 1 }] });
+  const both = tag({ ActualText: text('secret half'), T: text('kept title'), K: [marked(one), marked(two)] });
+  const live = tag({ ActualText: text('kept tag'), Pg: one.ref, K: 0 });
+  doc.catalog.set(name('StructTreeRoot'), context.register(context.obj({
+    Type: 'StructTreeRoot', K: [dead, table, parent, both, live], ParentTree: { Nums: [0, [live, both], 1, [dead, table, both]] },
+  })));
+
+  // A calculated field, a box that its page does not list, and the older form data next to them
+  const box = { Type: 'Annot', Subtype: 'Widget', Rect: [0, 0, 9, 9] };
+  const boxes = [one, two, two].map((page) => context.register(context.obj({ ...box, P: page.ref })));
+  const [keptField, field, stray] = boxes.map((kid, i) => context.register(context.obj({ FT: 'Tx', T: text(`f${i}`), V: text(i ? 'secret value' : 'kept value'), Kids: [kid] })));
+  one.node.set(name('Annots'), context.obj([boxes[0]]));
+  two.node.set(name('Annots'), context.obj([boxes[1]]));
+  doc.catalog.set(name('AcroForm'), context.obj({
+    Fields: [keptField, field, stray], CO: [field, keptField], XFA: context.register(context.flateStream('<xfa>secret data</xfa>')),
+  }));
+  return doc.save();
+}
+const secrets = async (bytes: Uint8Array) => [...new Set((await contents(bytes)).match(/secret \w+/g))];
+const kept = async (bytes: Uint8Array) => [...new Set((await contents(bytes)).match(/kept \w+/g))].sort();
+
+test('a removed page leaves nothing in what the pages share', async () => {
+  const bytes = await shared();
+  assert.equal((await secrets(bytes)).length, 11);
+  const all = await kept(bytes);
+  const saved = await buildPdf([{ bytes }], refs([[0, 0]]), segoe);
+  assert.deepEqual(await secrets(saved), []);
+  assert.deepEqual(await kept(saved), all);
+  assert.ok((await contents(saved)).includes('DefaultRGB'));
+});
+
+test('a page left out of a merged file leaves nothing either', async () => {
+  const saved = await buildPdf([{ bytes: await sample([300]) }, { bytes: await shared() }], refs([[0, 0], [1, 0]]), segoe);
+  assert.deepEqual(await secrets(saved), []);
+  assert.deepEqual(await kept(saved), ['kept inner', 'kept loose', 'kept nested', 'kept outer']);
+});
+
+test('moving pages keeps everything', async () => {
+  const bytes = await shared();
+  const saved = await buildPdf([{ bytes }], refs([[0, 1], [0, 0]]), segoe);
+  assert.equal((await secrets(saved)).length, 11);
 });
 
 test('removing one page keeps the form on another', async () => {

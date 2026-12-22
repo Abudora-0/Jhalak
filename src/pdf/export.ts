@@ -1,5 +1,5 @@
 import {
-  degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFPageLeaf, PDFRawStream, PDFRef, PDFStream, StandardFonts,
+  decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFPageLeaf, PDFRawStream, PDFRef, PDFStream, StandardFonts,
   type PDFFont, type PDFImage, type PDFObject, type PDFPage,
 } from '@cantoo/pdf-lib';
 import { ASCENT, bounds, LINE, place, STROKE, textLines, type Mark, type PageRef, type Sign, type Text } from './marks.ts';
@@ -163,16 +163,115 @@ function setPages(doc: PDFDocument, pages: PDFPage[]) {
   const rootRef = doc.catalog.get(PDFName.of('Pages')) as PDFRef;
   root.set(PDFName.of('Kids'), doc.context.obj(pages.map((p) => p.ref)));
   root.set(PDFName.of('Count'), doc.context.obj(pages.length));
+  root.delete(PDFName.of('Resources')); // every page has its own by now
   for (const page of pages) page.node.set(PDFName.of('Parent'), rootRef);
 }
+
+const NAME = Object.fromEntries(
+  ['ActualText', 'Alt', 'CharProcs', 'Contents', 'E', 'K', 'Kids', 'P', 'Pg', 'Resources', 'Subtype', 'T'].map((key) => [key, PDFName.of(key)]),
+);
 
 /** Takes fields out of a form list once their boxes are gone. */
 function pruneFields(doc: PDFDocument, fields: PDFArray) {
   for (let i = fields.size() - 1; i >= 0; i--) {
-    const field = fields.lookup(i);
-    const kids = field instanceof PDFDict ? field.lookup(PDFName.of('Kids')) : undefined;
+    const [ref, field] = [fields.get(i), fields.lookup(i)];
+    const kids = field instanceof PDFDict ? field.lookup(NAME.Kids) : undefined;
     if (kids instanceof PDFArray) pruneFields(doc, kids);
-    if (!field || (kids instanceof PDFArray && !kids.size())) fields.remove(i);
+    if (field && !(kids instanceof PDFArray && !kids.size())) continue;
+    fields.remove(i);
+    if (ref instanceof PDFRef) doc.context.delete(ref);
+  }
+}
+
+/** Screen reader tags can repeat the text of a page. Drops the ones for pages that left. */
+function pruneTags(doc: PDFDocument, keep: Set<PDFRef>) {
+  const { context } = doc;
+  const seen = new Set<PDFObject>();
+  // Says whether a tag still has content on a page that stays, and on one that left
+  const visit = (object: PDFObject | undefined, inherited?: PDFObject): { stays: boolean; left: boolean } => {
+    if (!(object instanceof PDFDict)) {
+      const stays = !!object && keep.has(inherited as PDFRef);
+      return { stays, left: !stays };
+    }
+    if (seen.has(object)) return { stays: true, left: false };
+    seen.add(object);
+    const page = object.get(NAME.Pg) ?? inherited;
+    const kids = object.lookup(NAME.K);
+    if (!kids) return visit(PDFName.of('content'), page);
+    const found = { stays: false, left: false };
+    const add = (kid: PDFObject | undefined, raw: PDFObject | undefined) => {
+      const result = visit(kid, page);
+      found.stays ||= result.stays;
+      found.left ||= result.left;
+      if (!result.stays && raw instanceof PDFRef) context.delete(raw);
+      return result.stays;
+    };
+    if (kids instanceof PDFArray) {
+      for (let i = kids.size() - 1; i >= 0; i--) if (!add(kids.lookup(i), kids.get(i))) kids.remove(i);
+    } else if (!add(kids, object.get(NAME.K))) object.delete(NAME.K);
+    // Text for a tag that runs over both pages also holds the part that left
+    if (found.left) for (const key of [NAME.ActualText, NAME.Alt, NAME.E]) object.delete(key);
+    return found;
+  };
+  visit(doc.catalog.lookup(PDFName.of('StructTreeRoot')));
+}
+
+/** The names a drawing mentions, or nothing if it cannot be read. */
+function namesIn(streams: (PDFObject | undefined)[]): Set<PDFName> | undefined {
+  const names = new Set<PDFName>();
+  for (const stream of streams) {
+    if (!stream) continue;
+    if (!(stream instanceof PDFRawStream)) return;
+    try {
+      const code = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode());
+      for (const [, name] of code.matchAll(/\/([^\s\0()<>[\]{}/%]+)/g)) names.add(PDFName.of(name));
+    } catch {
+      return;
+    }
+  }
+  return names;
+}
+
+/** Pages often share one list of pictures and fonts. Gives each page and drawing a list of only what it uses. */
+function trimResources(doc: PDFDocument, pages: PDFPage[]) {
+  const { context } = doc;
+  const items = (value: PDFObject | undefined) => (value instanceof PDFArray ? value.asArray().map((v) => context.lookup(v)) : [value]);
+  const glyphs = (font: PDFDict) => items(font.lookup(NAME.CharProcs)).flatMap((v) => (v instanceof PDFDict ? v.values().map((g) => context.lookup(g)) : []));
+  const owners: [PDFDict, (PDFObject | undefined)[]][] = pages.map((p) => [p.node, items(p.node.lookup(NAME.Contents))]);
+  for (const [, object] of context.enumerateIndirectObjects()) {
+    if (object instanceof PDFRawStream && object.dict.has(NAME.Resources)) owners.push([object.dict, [object]]);
+    else if (object instanceof PDFDict && object.has(NAME.CharProcs) && object.has(NAME.Resources)) owners.push([object, glyphs(object)]);
+  }
+
+  for (const [owner, streams] of owners) {
+    const resources = owner.lookup(NAME.Resources);
+    const names = namesIn(streams);
+    if (!names || !(resources instanceof PDFDict)) continue;
+    const lists = resources.entries().flatMap(([kind, value]) => {
+      const list = context.lookup(value);
+      return list instanceof PDFDict ? [{ kind, list }] : [];
+    });
+    // A drawing without a list of its own uses this one. The set grows while it is walked.
+    let readable = true;
+    for (const name of names) {
+      for (const { list } of lists) {
+        const item = list.lookup(name);
+        const inner = item instanceof PDFRawStream && !item.dict.has(NAME.Resources) && item.dict.get(NAME.Subtype) !== PDFName.of('Image') ? [item]
+          : item instanceof PDFDict && !item.has(NAME.Resources) ? glyphs(item) : [];
+        const more = namesIn(inner);
+        if (!more) readable = false;
+        more?.forEach((n) => names.add(n));
+      }
+    }
+    if (!readable) continue;
+    const trimmed = resources.clone(context);
+    for (const { kind, list } of lists) {
+      const used = list.clone(context);
+      // DefaultRGB and the like apply without being named
+      for (const name of list.keys()) if (!names.has(name) && !name.decodeText().startsWith('Default')) used.delete(name);
+      trimmed.set(kind, used);
+    }
+    owner.set(NAME.Resources, trimmed);
   }
 }
 
@@ -200,28 +299,40 @@ function sweep(doc: PDFDocument) {
 
 /**
  * Pages that are not in the list any more leave the file for good. Taking them out of the page tree
- * is not enough: links and forms may still point to them, and their content could be recovered.
+ * is not enough: links, forms, tags and shared lists may still hold their content.
  */
 function dropPages(doc: PDFDocument, kept: PDFPage[]) {
   const { context } = doc;
   const keep = new Set(kept.map((p) => p.ref));
+  const shown = new Set(kept.flatMap((p) => p.node.Annots()?.asArray() ?? []));
   const gone = new Set<PDFRef>();
+  const remove = (ref: PDFObject) => {
+    if (ref instanceof PDFRef && !shown.has(ref)) context.delete(ref);
+  };
   for (const [ref, object] of context.enumerateIndirectObjects()) {
     if (!(object instanceof PDFPageLeaf) || keep.has(ref)) continue;
-    for (const annotation of object.Annots()?.asArray() ?? []) if (annotation instanceof PDFRef) context.delete(annotation);
+    object.Annots()?.asArray().forEach(remove);
     context.delete(ref);
     gone.add(ref);
   }
-  if (!gone.size) return;
+  // Boxes that only name their page, without the page listing them
+  for (const [ref, object] of context.enumerateIndirectObjects()) {
+    if (object instanceof PDFDict && object.has(NAME.Subtype) && gone.has(object.get(NAME.P) as PDFRef)) remove(ref);
+  }
 
   const form = doc.catalog.lookup(PDFName.of('AcroForm'));
-  const fields = form instanceof PDFDict ? form.lookup(PDFName.of('Fields')) : undefined;
-  if (fields instanceof PDFArray) pruneFields(doc, fields);
-  // Screen reader tags can repeat the text of a page
-  for (const [, object] of context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || !gone.has(object.get(PDFName.of('Pg')) as PDFRef)) continue;
-    for (const key of ['ActualText', 'Alt', 'E', 'T']) object.delete(PDFName.of(key));
+  if (form instanceof PDFDict) {
+    const fields = form.lookup(PDFName.of('Fields'));
+    if (fields instanceof PDFArray) pruneFields(doc, fields);
+    // An older copy of the whole form, removed pages included
+    form.delete(PDFName.of('XFA'));
   }
+  pruneTags(doc, keep);
+  for (const [, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict) || !gone.has(object.get(NAME.Pg) as PDFRef)) continue;
+    for (const key of [NAME.ActualText, NAME.Alt, NAME.E, NAME.T]) object.delete(key);
+  }
+  trimResources(doc, kept);
   sweep(doc);
 }
 
@@ -243,7 +354,7 @@ export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont:
     }
     result = pages.map((p) => (p.source === 0 ? own[p.index] : others.get(p.source)!.get(p.index)!));
     setPages(doc, result);
-    dropPages(doc, result);
+    if (others.size || pages.length < own.length) dropPages(doc, result);
   }
 
   const painter = new Painter(doc, unicodeFont);
