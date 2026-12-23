@@ -56,7 +56,7 @@ pub fn describe(path: PathBuf) -> Option<OpenFile> {
     // Some programs pass forward slashes, which neither the page nor Explorer expects
     let path: PathBuf = path.components().collect();
     Some(OpenFile {
-        kind: Kind::of(&path)?,
+        kind: Kind::of_file(&path)?,
         name: path.file_name()?.to_string_lossy().into_owned(),
         path: path.to_string_lossy().into_owned(),
     })

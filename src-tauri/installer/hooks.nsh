@@ -32,33 +32,54 @@
 ; Offers Jhalak under "Open with" and in Settings > Default apps.
 ; Windows only lets the user pick a default app, so nothing is taken over here.
 
-!macro JhalakType ID LABEL EXT
-  WriteRegStr SHCTX "Software\Classes\Jhalak.${ID}" "" "${LABEL}"
-  WriteRegStr SHCTX "Software\Classes\Jhalak.${ID}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
-  WriteRegStr SHCTX "Software\Classes\Jhalak.${ID}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
-  WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Jhalak.${ID}" ""
-  WriteRegStr SHCTX "Software\Jhalak\Capabilities\FileAssociations" ".${EXT}" "Jhalak.${ID}"
+!macro JhalakTypes ACTION
+  !insertmacro ${ACTION} "mkv" "MKV video"
+  !insertmacro ${ACTION} "mp4" "MP4 video"
+  !insertmacro ${ACTION} "m4v" "M4V video"
+  !insertmacro ${ACTION} "webm" "WebM video"
+  !insertmacro ${ACTION} "avi" "AVI video"
+  !insertmacro ${ACTION} "mov" "MOV video"
+  !insertmacro ${ACTION} "wmv" "WMV video"
+  !insertmacro ${ACTION} "flv" "FLV video"
+  !insertmacro ${ACTION} "mpg" "MPEG video"
+  !insertmacro ${ACTION} "mpeg" "MPEG video"
+  !insertmacro ${ACTION} "ts" "TS video"
+  !insertmacro ${ACTION} "mts" "AVCHD video"
+  !insertmacro ${ACTION} "m2ts" "AVCHD video"
+  !insertmacro ${ACTION} "3gp" "3GP video"
+  !insertmacro ${ACTION} "ogv" "OGG video"
+  !insertmacro ${ACTION} "jpg" "JPEG image"
+  !insertmacro ${ACTION} "jpeg" "JPEG image"
+  !insertmacro ${ACTION} "jfif" "JPEG image"
+  !insertmacro ${ACTION} "png" "PNG image"
+  !insertmacro ${ACTION} "gif" "GIF image"
+  !insertmacro ${ACTION} "webp" "WebP image"
+  !insertmacro ${ACTION} "avif" "AVIF image"
+  !insertmacro ${ACTION} "heic" "HEIC image"
+  !insertmacro ${ACTION} "heif" "HEIF image"
+  !insertmacro ${ACTION} "tif" "TIFF image"
+  !insertmacro ${ACTION} "tiff" "TIFF image"
+  !insertmacro ${ACTION} "bmp" "BMP image"
+  !insertmacro ${ACTION} "ico" "Icon"
+  !insertmacro ${ACTION} "svg" "SVG image"
+  !insertmacro ${ACTION} "pdf" "PDF document"
 !macroend
 
-!macro JhalakForget ID EXT
-  DeleteRegKey SHCTX "Software\Classes\Jhalak.${ID}"
-  DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Jhalak.${ID}"
+!macro JhalakType EXT LABEL
+  WriteRegStr SHCTX "Software\Classes\Jhalak.${EXT}" "" "${LABEL}"
+  WriteRegStr SHCTX "Software\Classes\Jhalak.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr SHCTX "Software\Classes\Jhalak.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Jhalak.${EXT}" ""
+  WriteRegStr SHCTX "Software\Jhalak\Capabilities\FileAssociations" ".${EXT}" "Jhalak.${EXT}"
+!macroend
+
+!macro JhalakForget EXT LABEL
+  DeleteRegKey SHCTX "Software\Classes\Jhalak.${EXT}"
+  DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Jhalak.${EXT}"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  !insertmacro JhalakType "mkv" "MKV video" "mkv"
-  !insertmacro JhalakType "mp4" "MP4 video" "mp4"
-  !insertmacro JhalakType "webm" "WebM video" "webm"
-  !insertmacro JhalakType "avi" "AVI video" "avi"
-  !insertmacro JhalakType "mov" "MOV video" "mov"
-  !insertmacro JhalakType "jpg" "JPEG image" "jpg"
-  !insertmacro JhalakType "jpeg" "JPEG image" "jpeg"
-  !insertmacro JhalakType "png" "PNG image" "png"
-  !insertmacro JhalakType "gif" "GIF image" "gif"
-  !insertmacro JhalakType "webp" "WebP image" "webp"
-  !insertmacro JhalakType "bmp" "BMP image" "bmp"
-  !insertmacro JhalakType "svg" "SVG image" "svg"
-  !insertmacro JhalakType "pdf" "PDF document" "pdf"
+  !insertmacro JhalakTypes JhalakType
   WriteRegStr SHCTX "Software\Jhalak\Capabilities" "ApplicationName" "Jhalak"
   WriteRegStr SHCTX "Software\Jhalak\Capabilities" "ApplicationDescription" "Viewer for video, images and PDF"
   WriteRegStr SHCTX "Software\Jhalak\Capabilities" "ApplicationIcon" "$INSTDIR\${MAINBINARYNAME}.exe,0"
@@ -68,19 +89,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  !insertmacro JhalakForget "mkv" "mkv"
-  !insertmacro JhalakForget "mp4" "mp4"
-  !insertmacro JhalakForget "webm" "webm"
-  !insertmacro JhalakForget "avi" "avi"
-  !insertmacro JhalakForget "mov" "mov"
-  !insertmacro JhalakForget "jpg" "jpg"
-  !insertmacro JhalakForget "jpeg" "jpeg"
-  !insertmacro JhalakForget "png" "png"
-  !insertmacro JhalakForget "gif" "gif"
-  !insertmacro JhalakForget "webp" "webp"
-  !insertmacro JhalakForget "bmp" "bmp"
-  !insertmacro JhalakForget "svg" "svg"
-  !insertmacro JhalakForget "pdf" "pdf"
+  !insertmacro JhalakTypes JhalakForget
   DeleteRegKey SHCTX "Software\Jhalak\Capabilities"
   DeleteRegKey /ifempty SHCTX "Software\Jhalak"
   DeleteRegValue SHCTX "Software\RegisteredApplications" "Jhalak"

@@ -3,7 +3,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { deleteFile, extOf, fileUrl, folderOf, nameOf, nowShowing, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
+  import { deleteFile, extOf, folderOf, nameOf, nowShowing, pictureUrl, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
@@ -14,7 +14,7 @@
 
   const SLIDE = 4000; // ms
 
-  interface Info { bytes: number; taken: string | null }
+  interface Info { bytes: number; taken: string | null; sheets: number | null }
 
   let { file }: { file: OpenFile } = $props();
   const win = getCurrentWindow();
@@ -25,6 +25,7 @@
   let version = $state(0);
   let size = $state<{ w: number; h: number } | null>(null);
   let broken = $state(false);
+  let problem = $state(''); // why it is broken
   let info = $state<Info | null>(null);
   let details = $state(localStorage.getItem('details') !== 'off');
   let editing = $state(false);
@@ -63,10 +64,19 @@
   $effect(() => localStorage.setItem('details', details ? 'on' : 'off'));
 
   async function refresh() {
-    const folder = await siblings(path);
-    paths = folder.paths;
+    const from = path;
+    const folder = await siblings(from);
+    // An unchanged list stays, or the filmstrip would jump back to the middle
+    if (folder.paths.join('|') !== paths.join('|')) paths = folder.paths;
     // The same name may have been typed in another case
-    if (path.toLowerCase() === paths[folder.index].toLowerCase()) path = paths[folder.index];
+    if (path === from) path = paths[folder.index];
+  }
+  async function explain() {
+    const failed = path;
+    broken = true;
+    problem = '';
+    const why = await invoke<string>('image_problem', { path: failed });
+    if (path === failed) problem = why;
   }
   onMount(() => {
     refresh();
@@ -74,6 +84,8 @@
     const stops = [
       win.listen('reopened', () => { broken = false; version++; refresh(); }),
       win.onResized(async () => { full = await win.isFullscreen(); if (!full) slideshow = null; }),
+      // Files may have come or gone in the meantime
+      win.onFocusChanged(({ payload: focused }) => { if (focused) refresh(); }),
     ];
     return () => stops.forEach((s) => s.then((stop) => stop()));
   });
@@ -101,7 +113,7 @@
     stillTimer = window.setTimeout(() => (still = true), 2000);
   }
 
-  const picture = (extraTurn = 0, background?: string) => asShown(`${fileUrl(path)}?v=${version}`, { width: size!.w, height: size!.h, turns: turns + extraTurn, flipped }, vector, background);
+  const picture = (extraTurn = 0, background?: string) => asShown(`${pictureUrl(path)}?v=${version}`, { width: size!.w, height: size!.h, turns: turns + extraTurn, flipped }, vector, background);
   async function copy() {
     if (!size || busy) return;
     busy = true;
@@ -142,7 +154,10 @@
     flipped = false;
   }
   function step(by: number) {
-    if (paths.length > 1) show(paths[(index + by + paths.length) % paths.length]);
+    if (paths.length < 2) return;
+    const wasBroken = broken;
+    show(paths[(index + by + paths.length) % paths.length]);
+    if (wasBroken) refresh(); // it may have been deleted elsewhere
   }
 
   function limitPan(x: number, y: number, s: number) {
@@ -198,8 +213,9 @@
       choices: [{ label: 'Delete', value: 'delete', look: 'danger' }],
     });
     if (answer !== 'delete') return;
+    let found = false;
     try {
-      await deleteFile(target);
+      found = await deleteFile(target);
     } catch (e) {
       toast.show(String(e), true);
       return;
@@ -208,7 +224,7 @@
     if (!next) return win.close();
     show(next);
     await refresh();
-    toast.show('Moved to the Recycle Bin');
+    toast.show(found ? 'Moved to the Recycle Bin' : 'That image was already gone');
   }
 
   async function saved(out: string) {
@@ -241,7 +257,8 @@
     if (full) await toggleFull();
     editing = true;
   }
-  const canEdit = $derived(!vector && !broken && size !== null);
+  // An icon is a set of small pictures, so a crop of one makes little sense
+  const canEdit = $derived(!vector && extOf(path) !== 'ico' && !broken && size !== null);
 </script>
 
 <svelte:window {onkeydown} onpointermove={moved} />
@@ -255,12 +272,12 @@
     <div class={['stage', { grab: grab !== null, big: scale > fit, still: full && still }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
       {onwheel} {ondblclick} {onpointerdown} {onpointermove} onpointerup={() => (grab = null)} onpointercancel={() => (grab = null)}>
       {#if broken}
-        <p class="broken">This image could not be read. The file may be damaged.</p>
+        <p class="broken">{problem}</p>
       {:else}
         <!-- An img element never runs scripts inside an SVG -->
-        <img class="photo" src="{fileUrl(path)}?v={version}" alt={nameOf(path)} draggable="false"
+        <img class="photo" src="{pictureUrl(path)}?v={version}" alt={nameOf(path)} draggable="false"
           onload={(e) => { const i = e.currentTarget as HTMLImageElement; size = { w: i.naturalWidth || 300, h: i.naturalHeight || 300 }; }}
-          onerror={() => (broken = true)}
+          onerror={explain}
           style:width="{(size?.w ?? 0) * scale}px" style:height="{(size?.h ?? 0) * scale}px"
           style:visibility={size ? 'visible' : 'hidden'} style:border-radius={zoom === null && !full ? '10px' : '0'}
           style:image-rendering={percent >= 300 && !vector ? 'pixelated' : 'auto'}
@@ -268,7 +285,7 @@
       {/if}
     </div>
     {#if !full}<div class="tools glass">
-      <button class="edit" disabled={!canEdit} title={vector ? 'SVG files cannot be edited' : 'Edit (E)'} onclick={startEdit}><Icon name="crop" />Edit</button>
+      <button class="edit" disabled={!canEdit} title={vector || extOf(path) === 'ico' ? `${extOf(path).toUpperCase()} files cannot be edited` : 'Edit (E)'} onclick={startEdit}><Icon name="crop" />Edit</button>
       <button class="icon-btn" aria-label="Rotate" title="Rotate (R)" onclick={rotate}><Icon name="rotate" /></button>
       <button class="icon-btn" aria-label="Flip" title="Flip (F)" onclick={flip}><Icon name="flip" /></button>
       <button class="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onclick={() => zoomTo(scale / 1.25)}><Icon name="minus" /></button>
@@ -286,6 +303,7 @@
           <div><dt>Size</dt><dd>{size ? `${size.w} x ${size.h}` : ''}</dd></div>
           <div><dt>File</dt><dd>{info ? `${readableSize(info.bytes)} ${extOf(path).toUpperCase()}` : ''}</dd></div>
           {#if info?.taken}<div><dt>Taken</dt><dd>{info.taken}</dd></div>{/if}
+          {#if info?.sheets && info.sheets > 1}<div><dt>Sheets</dt><dd>First of {info.sheets}</dd></div>{/if}
           <div><dt>Folder</dt><dd><button class="folder" title="Show in Explorer (Ctrl+E)" onclick={() => showInFolder().catch((e) => toast.show(String(e), true))}>{nameOf(folderOf(path)) || folderOf(path)}</button></dd></div>
         </dl>
       </aside>
@@ -302,7 +320,7 @@
   .stage.big { cursor: grab; }
   .stage.grab { cursor: grabbing; }
   .photo { position: absolute; left: 50%; top: 50%; max-width: none; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); }
-  .broken { position: absolute; inset: 0; margin: auto; height: 1.5em; text-align: center; opacity: 0.8; }
+  .broken { position: absolute; inset: 0; margin: auto; width: fit-content; max-width: min(520px, 80%); height: fit-content; text-align: center; opacity: 0.8; }
   .tools {
     position: absolute; top: 14px; left: calc((100% - var(--side, 0px)) / 2); transform: translateX(-50%);
     display: flex; gap: 4px; align-items: center; padding: 5px; border-radius: 18px; white-space: nowrap;

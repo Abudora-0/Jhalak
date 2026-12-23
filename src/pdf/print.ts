@@ -3,6 +3,20 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 const DPI = 200;
 const MAX_PIXELS = 24e6;
 
+/** A PNG of one page as it is on screen. */
+export async function drawPicture(doc: PDFDocumentProxy, n: number): Promise<Blob> {
+  const page = await doc.getPage(n);
+  const size = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: Math.min(DPI / 72, Math.sqrt(MAX_PIXELS / (size.width * size.height))) });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, viewport, intent: 'print' }).promise;
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
+  if (!blob) throw new Error('The page could not be drawn.');
+  return blob;
+}
+
 /** Draws every page for paper, wide ones on their side. Stops and returns null once `stopped` says so. */
 export async function drawSheets(doc: PDFDocumentProxy, onpage: (n: number) => void, stopped: () => boolean): Promise<string[] | null> {
   const sheets: string[] = [];

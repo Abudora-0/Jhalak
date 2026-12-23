@@ -1,7 +1,16 @@
 export interface Box { left: number; top: number; right: number; bottom: number }
 
+const swap = ({ left, top, right, bottom }: Box): Box => ({ left: top, top: left, right: bottom, bottom: right });
+
 /** Joins the many boxes of a text selection into one box per run of text on a line. */
 export function mergeBoxes(boxes: Box[]): Box[] {
+  // Text on a turned page runs up or down the screen, so its boxes are taller than wide
+  const wide = boxes.reduce((sum, b) => sum + b.right - b.left, 0);
+  const tall = boxes.reduce((sum, b) => sum + b.bottom - b.top, 0);
+  return tall > wide ? mergeLines(boxes.map(swap)).map(swap) : mergeLines(boxes);
+}
+
+function mergeLines(boxes: Box[]): Box[] {
   const sorted = boxes
     // DOMRect values are getters, which a spread would leave behind
     .map(({ left, top, right, bottom }) => ({ left, top, right, bottom }))

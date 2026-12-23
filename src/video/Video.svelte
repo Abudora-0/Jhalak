@@ -4,7 +4,7 @@
   import { open as pickFile } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import { command, init, listenEvents, observeProperties, setProperty } from 'tauri-plugin-libmpv-api';
-  import { nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
+  import { fileExists, nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
@@ -23,6 +23,7 @@
     ['video-params/w', 'int64', 'none'], ['video-params/h', 'int64', 'none'], ['video-format', 'string', 'none'],
   ] as const;
   const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  const LOUDEST = 130; // percent, about twice as loud as the file
 
   // svelte-ignore state_referenced_locally
   let path = $state(file.path);
@@ -40,6 +41,7 @@
   let loaded = $state(false);
   let atEnd = $state(false);
   let again = $state(false); // the whole video repeats
+  let onward = $state(localStorage.getItem('onward') !== 'off'); // the next video starts by itself
   let part = $state.raw<{ from: number; to: number | null } | null>(null); // the part that repeats
   let subScale = $state(Number(localStorage.getItem('subScale') ?? 1));
   let subDelay = $state(0);
@@ -74,6 +76,10 @@
   function setAgain(on: boolean) {
     again = on;
     set('loop-file', on ? 'inf' : 'no');
+  }
+  function setOnward(on: boolean) {
+    onward = on;
+    localStorage.setItem('onward', on ? 'on' : 'off');
   }
   function clearPart() {
     if (!part) return;
@@ -131,7 +137,7 @@
       case 'duration': duration = (data as number | null) ?? 0; break;
       case 'demuxer-cache-time': cached = (data as number | null) ?? 0; break;
       case 'speed': speed = data as number; break;
-      case 'volume': volume = Math.round(data as number); localStorage.setItem('volume', String(volume)); break;
+      case 'volume': volume = Math.round(data as number); localStorage.setItem('volume', String(Math.min(100, volume))); break; // extra loud is for one sitting
       case 'mute': muted = data as boolean; break;
       case 'eof-reached':
         atEnd = !!data;
@@ -166,11 +172,26 @@
     } catch (e) {
       failure = `This video could not be opened. ${e}`;
     }
+    await refresh();
+  }
+  /** Files may have come or gone in the folder. */
+  async function refresh() {
+    const from = path;
+    const folder = await siblings(from);
+    if (path !== from) return;
+    if (folder.paths.join('|') !== paths.join('|')) paths = folder.paths;
+    // The same name may have been typed in another case
+    path = paths[folder.index];
+  }
+  async function explain() {
+    const failed = path;
+    const found = await fileExists(failed);
+    if (path === failed) failure = found ? 'This video could not be played. The file may be damaged.' : 'This video is no longer there.';
   }
   const keepPlace = () => { if (loaded && duration) remember(path, time, duration); };
   function ended() {
     remember(path, duration, duration);
-    if (index >= 0 && index < paths.length - 1) load(paths[index + 1]);
+    if (onward && index >= 0 && index < paths.length - 1) load(paths[index + 1]);
   }
   function step(by: number) {
     const to = paths[index + by];
@@ -186,23 +207,19 @@
         stops.push(await observeProperties(observed, ({ name, data }) => onproperty(name, data)));
         stops.push(await listenEvents((e) => {
           if (e.event === 'file-loaded') loaded = true;
-          if (e.event === 'end-file' && e.reason === 'error') failure = 'This video could not be played. The file may be damaged.';
+          if (e.event === 'end-file' && e.reason === 'error') explain();
         }));
         await init({
           initialOptions: {
             vo: 'gpu-next', 'gpu-api': 'd3d11', hwdec: 'auto-safe', 'keep-open': 'yes', 'force-window': 'yes',
             config: 'no', ytdl: 'no', osc: 'no', 'load-scripts': 'no', 'osd-level': 0,
             'input-default-bindings': 'no', 'input-vo-keyboard': 'no', 'input-cursor': 'no', 'cursor-autohide': 'no',
-            'sub-auto': 'fuzzy', 'sub-scale': subScale, volume, 'volume-max': 100,
+            'sub-auto': 'fuzzy', 'sub-scale': subScale, volume, 'volume-max': LOUDEST,
             'sub-font': 'Segoe UI', 'sub-font-size': 34, 'sub-border-style': 'background-box', 'sub-back-color': '#A6000000', 'sub-shadow-offset': 8,
           },
           observedProperties: observed,
         });
         await load(file.path);
-        const folder = await siblings(file.path);
-        paths = folder.paths;
-        // The same name may have been typed in another case
-        if (path === file.path) path = paths[folder.index];
       } catch (e) {
         failure = `The video engine could not start. ${e}`;
       }
@@ -211,6 +228,7 @@
     // The mpv plugin shuts the player down when the window closes
     win.onCloseRequested(keepPlace).then((stop) => stops.push(stop));
     win.onResized(async () => { full = await win.isFullscreen(); }).then((stop) => stops.push(stop));
+    win.onFocusChanged(({ payload: focused }) => { if (focused) refresh(); }).then((stop) => stops.push(stop));
     const onsubtitle = (e: Event) => addSubtitle((e as CustomEvent<string>).detail);
     addEventListener('subtitle', onsubtitle);
     wake();
@@ -228,10 +246,15 @@
     command('seek', [time, exact ? 'absolute+exact' : 'absolute+keyframes']).catch(() => {});
   }
   const skip = (by: number) => seek(time + by);
+  const stepFrame = (name: string) => command(name).catch(() => {}); // there may be no video
   function setVolume(v: number) {
-    volume = Math.max(0, Math.min(100, Math.round(v)));
+    volume = Math.max(0, Math.min(LOUDEST, Math.round(v)));
     if (muted) set('mute', false);
     set('volume', volume);
+  }
+  function turnVolume(by: number) {
+    setVolume(volume + by);
+    toast.show(`Volume ${volume}%`);
   }
 
   function nextSubtitle() {
@@ -318,12 +341,12 @@
     const keys: Record<string, () => void> = {
       ' ': toggle, k: toggle,
       ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
-      ArrowUp: () => setVolume(volume + 5), ArrowDown: () => setVolume(volume - 5), m: () => set('mute', !muted),
+      ArrowUp: () => turnVolume(5), ArrowDown: () => turnVolume(-5), m: () => set('mute', !muted),
       f: toggleFull, F11: toggleFull, i: toggleMini, s: screenshot, p: () => (playlist = !playlist),
       n: () => step(1), b: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1),
       c: nextSubtitle, a: nextAudio, r: markPart, g: () => moveSubs(-0.1), h: () => moveSubs(0.1),
       '[': () => set('speed', Math.max(0.25, speed - 0.25)), ']': () => set('speed', Math.min(4, speed + 0.25)), Backspace: () => set('speed', 1),
-      ',': () => command('frame-back-step'), '.': () => command('frame-step'),
+      ',': () => stepFrame('frame-back-step'), '.': () => stepFrame('frame-step'),
       Home: () => seek(0), End: () => seek(duration - 1),
       Escape: () => { if (menu) menu = null; else if (playlist) playlist = false; else if (full) toggleFull(); else if (mini) toggleMini(); },
     };
@@ -349,7 +372,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <div class="surface" onclick={() => { if (menu || playlist) { menu = null; playlist = false; } else if (!mini) toggle(); }} ondblclick={() => (mini ? toggleMini() : toggleFull())}
     onpointerdown={(e) => { if (mini && e.button === 0 && e.detail === 1) win.startDragging(); }}
-    onwheel={(e) => setVolume(volume - Math.sign(e.deltaY) * 5)}></div>
+    onwheel={(e) => turnVolume(-Math.sign(e.deltaY) * 5)}></div>
 
   {#if failure}<p class="failure">{failure}</p>{/if}
 
@@ -370,7 +393,7 @@
         <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
         <button class="icon-btn" aria-label="Next" title="Next (N)" disabled={index < 0 || index >= paths.length - 1} onclick={() => step(1)}><Icon name="next" /></button>
         <button class="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)" onclick={() => set('mute', !muted)}><Icon name={muted || !volume ? 'muted' : 'volume'} /></button>
-        <input class="volume" type="range" min="0" max="100" aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : volume}%" oninput={(e) => setVolume(e.currentTarget.valueAsNumber)} onpointerup={(e) => e.currentTarget.blur()} />
+        <input class="volume" type="range" min="0" max={LOUDEST} aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : (volume / LOUDEST) * 100}%" style:--full="{(100 / LOUDEST) * 100}%" oninput={(e) => turnVolume(e.currentTarget.valueAsNumber - volume)} onpointerup={(e) => e.currentTarget.blur()} />
         <span class="space"></span>
 
         <div class="holder">
@@ -386,6 +409,7 @@
           {#if menu === 'repeat'}
             <div class="menu glass" role="menu">
               <button role="menuitemcheckbox" aria-checked={again} onclick={() => { setAgain(!again); menu = null; }}><i>{#if again}<Icon name="check" size={16} />{/if}</i>Repeat this video</button>
+              <button role="menuitemcheckbox" aria-checked={onward} onclick={() => { setOnward(!onward); menu = null; }}><i>{#if onward}<Icon name="check" size={16} />{/if}</i>Go on to the next video</button>
               <hr />
               <button role="menuitem" onclick={() => { markPart(); menu = null; }}><i></i>{!part ? 'Repeat a part from here' : part.to === null ? 'End the part here' : 'Stop repeating the part'}</button>
               {#if part && part.to === null}<button role="menuitem" onclick={() => { clearPart(); menu = null; }}><i></i>Forget the start</button>{/if}
@@ -441,7 +465,9 @@
   .play, .play:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
   .space { flex: 1; }
   .volume { appearance: none; width: 96px; height: 28px; margin: 0; background: transparent; cursor: pointer; }
-  .volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #fff var(--fill), rgba(255, 255, 255, 0.25) var(--fill)); }
+  .volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background:
+    linear-gradient(to right, transparent var(--fill), #5a5168 var(--fill)),
+    linear-gradient(to right, #fff var(--full), #ffc3e1 var(--full)); }
   .volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; }
   .volume:hover::-webkit-slider-thumb, .volume:focus-visible::-webkit-slider-thumb { opacity: 1; }
   .speed { height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; font-size: 13px; white-space: nowrap; }

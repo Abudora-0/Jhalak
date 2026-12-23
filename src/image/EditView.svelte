@@ -4,7 +4,7 @@
   import { save } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { extOf, fileUrl, folderOf, nameOf, stemOf } from '../lib/file';
+  import { extOf, folderOf, nameOf, pictureUrl, stemOf } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import NumberField from '../lib/NumberField.svelte';
   import Slider from '../lib/Slider.svelte';
@@ -33,6 +33,8 @@
   let saving = $state(false);
   let dialog: Dialog;
   let toast: Toast;
+  let past = $state.raw<State[]>([]);
+  let future = $state.raw<State[]>([]);
 
   // All crop numbers are in image pixels after turning and mirroring
   const w = $derived(turns % 2 ? height : width);
@@ -49,6 +51,55 @@
   const picture = $derived(
     `width:${width * scale}px;height:${height * scale}px;transform:translate(-50%,-50%) scaleX(${flipped ? -1 : 1}) rotate(${turns * 90}deg)`,
   );
+
+  interface State { turns: number; flipped: boolean; ratio: number; crop: Rect; adjust: typeof neutral; target: { w: number; h: number } | null }
+  const now = (): State => $state.snapshot({ turns, flipped, ratio, crop, adjust, target });
+  const same = (a: State, b: State) => JSON.stringify(a) === JSON.stringify(b);
+  const first = now();
+  let kept = first; // the state that the next step of undo goes back to
+  function keep() {
+    const state = now();
+    if (same(state, kept)) return;
+    past = [...past.slice(-99), kept];
+    future = [];
+    kept = state;
+  }
+  // A drag changes something many times, but it is one step
+  $effect(() => {
+    now();
+    const timer = setTimeout(keep, 300);
+    return () => clearTimeout(timer);
+  });
+  function show(state: State) {
+    kept = state;
+    ({ turns, flipped, ratio } = state);
+    crop = { ...state.crop };
+    adjust = { ...state.adjust };
+    target = state.target && { ...state.target };
+  }
+  function undo() {
+    keep();
+    const last = past.at(-1);
+    if (!last) return;
+    future = [kept, ...future];
+    past = past.slice(0, -1);
+    show(last);
+  }
+  function redo() {
+    keep();
+    const [next, ...rest] = future;
+    if (!next) return;
+    past = [...past, kept];
+    future = rest;
+    show(next);
+  }
+  function reset() {
+    keep();
+    const edited = kept;
+    show(first);
+    kept = edited;
+    keep(); // so that undo brings the edits back
+  }
 
   function pick(i: number) {
     ratio = i;
@@ -101,7 +152,9 @@
 
   async function saveCopy() {
     if (saving) return;
-    const ext = extOf(path) === 'gif' ? 'png' : extOf(path);
+    const own = extOf(path);
+    // Types that Jhalak reads but does not write
+    const ext = { gif: 'png', tif: 'png', tiff: 'png', avif: 'jpg', heic: 'jpg', heif: 'jpg' }[own] ?? own;
     const chosen = await save({
       title: 'Save a copy',
       defaultPath: `${folderOf(path)}\\${stemOf(path)} edited.${ext}`,
@@ -148,7 +201,9 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') cancel();
-    else if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); saveCopy(); }
+    else if (!e.ctrlKey) return;
+    const run = { s: saveCopy, z: e.shiftKey ? redo : undo, y: redo }[e.key.toLowerCase()];
+    if (run) { e.preventDefault(); run(); }
   }
 </script>
 
@@ -163,13 +218,13 @@
 <div class="middle">
   <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
     <div class="canvas" style:width="{w * scale}px" style:height="{h * scale}px">
-      <img class="photo dim" src={fileUrl(path)} alt="" draggable="false" style={picture} style:filter />
+      <img class="photo dim" src={pictureUrl(path)} alt="" draggable="false" style={picture} style:filter />
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div class="crop" role="group" aria-label="Crop area, arrow keys move it" tabindex="0" onkeydown={nudge} onpointerdown={(e) => drag(e, null)}
         style:left="{crop.x * scale}px" style:top="{crop.y * scale}px" style:width="{crop.w * scale}px" style:height="{crop.h * scale}px">
         <div class="window">
           <div class="shift" style:left="{-crop.x * scale}px" style:top="{-crop.y * scale}px" style:width="{w * scale}px" style:height="{h * scale}px">
-            <img class="photo" src={fileUrl(path)} alt="Edited preview" draggable="false" style={picture} style:filter />
+            <img class="photo" src={pictureUrl(path)} alt="Edited preview" draggable="false" style={picture} style:filter />
           </div>
         </div>
         <i style="left:33.3%;top:0;width:1px;height:100%"></i><i style="left:66.6%;top:0;width:1px;height:100%"></i>
@@ -188,6 +243,8 @@
       {/each}
     </div>
     <div class="turns">
+      <button class="icon-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.length && !dirty} onclick={undo}><Icon name="undo" /></button>
+      <button class="icon-btn" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!future.length} onclick={redo}><Icon name="redo" /></button>
       <button class="icon-btn" aria-label="Rotate" title="Rotate" onclick={turn}><Icon name="rotate" /></button>
       <button class="icon-btn" aria-label="Flip" title="Flip" onclick={flip}><Icon name="flip" /></button>
     </div>
@@ -204,7 +261,10 @@
     </div>
     <div class="end">
       <button class="save" disabled={saving} onclick={saveCopy}>{saving ? 'Saving...' : 'Save a copy'}</button>
-      <button class="cancel" onclick={cancel}>Cancel</button>
+      <div class="pair">
+        <button class="cancel" disabled={!dirty} onclick={reset}>Reset</button>
+        <button class="cancel" onclick={cancel}>Cancel</button>
+      </div>
     </div>
   </aside>
 </div>
@@ -243,5 +303,6 @@
   .save { height: 48px; flex: none; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
   .cancel { height: 44px; flex: none; border-radius: 14px; border: 1px solid var(--line-strong); background: transparent; }
   .save:hover:not(:disabled) { filter: brightness(1.08); }
-  .cancel:hover { background: var(--chip); }
+  .cancel:hover:not(:disabled) { background: var(--chip); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 </style>

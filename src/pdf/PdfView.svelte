@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { open as pickFile, save as pickSave } from '@tauri-apps/plugin-dialog';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
   import { fileUrl, folderOf, nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
@@ -16,6 +16,7 @@
   import { reorder, type Mark, type PageRef } from './marks';
   import { findTarget, readOutline, type Entry, type Target } from './outline';
   import Page, { type Tool } from './Page.svelte';
+  import PagesDialog from './PagesDialog.svelte';
   import PasswordDialog from './PasswordDialog.svelte';
   import Rail from './Rail.svelte';
   import { mergeBoxes, type Box } from './rects';
@@ -62,7 +63,9 @@
   let searching = $state(false);
   let query = $state('');
   let texts = $state.raw<Record<string, PageText>>({});
-  let hit = $state(0);
+  let hit = $state(-1); // none yet
+  let searchFrom = 0; // the page to look on first
+  let reading = $state(false);
   let searchBox = $state<HTMLInputElement>();
   let pageBox = $state<HTMLInputElement>();
 
@@ -71,10 +74,16 @@
   let night = $state(localStorage.getItem('night') === 'on');
   let asking = $state(false); // for a page number
   let printing = $state(false);
+  let full = $state(false);
+  let still = $state(false); // the mouse has not moved for a while
+  let stillTimer = 0;
+  let zoomBefore = 1; // the zoom to go back to after full screen
+  let held: number | null = null; // the page to stay on while the window changes its size
   let stopPrint = false;
 
   let dialog: Dialog;
   let password: PasswordDialog;
+  let chooser: PagesDialog;
   let signer: SignDialog;
   let toast: Toast;
   const views: Record<string, Page | undefined> = {};
@@ -229,6 +238,10 @@
       }
     })();
     const unlisten = win.onCloseRequested(async (e) => { if (!(await mayLeave())) e.preventDefault(); });
+    const resized = win.onResized(async () => {
+      const now = await win.isFullscreen();
+      if (!now && full) leaveFull();
+    });
     // A newer version on disk replaces what is shown, but never unsaved work
     const relisten = win.listen('reopened', async () => {
       finishTyping();
@@ -236,7 +249,7 @@
       const [now, old] = [await readBytes(file.path), docs[0].bytes];
       if (!dirty && (now.length !== old.length || now.some((b, i) => b !== old[i]))) onswitch(file.path);
     });
-    return () => { unlisten.then((stop) => stop()); relisten.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
+    return () => { unlisten.then((stop) => stop()); relisten.then((stop) => stop()); resized.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
   });
 
   /** Text and form fields hand over what was typed when they lose the focus. */
@@ -290,7 +303,53 @@
     const after = layout.list[anchor];
     if (area && after) area.scrollTop = after.y + share * after.h - at;
   }
-  const fitWidth = () => { const b = layout.list[current]; if (b) setZoom((zoom * (areaW - 40)) / b.w); };
+  function fits(index: number) {
+    const b = layout.list[index] ?? { w: 1, h: 1 };
+    const width = (zoom * (areaW - 40)) / b.w;
+    return { width, page: Math.min(width, (zoom * (areaH - 2 * GAP)) / b.h) };
+  }
+  /** The width first, then the whole page, and back. */
+  async function fit() {
+    const page = current;
+    const to = fits(page);
+    if (Math.abs(zoom - to.width) > 0.004 || to.width === to.page) return setZoom(to.width);
+    await setZoom(to.page);
+    go(page);
+  }
+
+  async function toggleFull() {
+    if (!pages.length) return;
+    if (full) return leaveFull();
+    finishTyping();
+    tool = null;
+    zoomBefore = zoom;
+    held = current;
+    full = true;
+    await win.setFullscreen(true);
+    toast.show('Esc leaves full screen');
+  }
+  function leaveFull() {
+    held = current;
+    full = false;
+    win.setFullscreen(false);
+  }
+  // The window takes its new size in a few steps, and each one moves the page
+  $effect(() => {
+    void [full, areaW, areaH];
+    untrack(async () => {
+      if (held === null) return;
+      const page = held;
+      await setZoom(full ? fits(page).page : zoomBefore);
+      go(page);
+    });
+    const timer = setTimeout(() => (held = null), 800);
+    return () => clearTimeout(timer);
+  });
+  function moved() {
+    still = false;
+    clearTimeout(stillTimer);
+    stillTimer = window.setTimeout(() => (still = true), 2000);
+  }
   function rotate(index: number) {
     const id = pages[index]?.id;
     commit(pages.map((p) => (p.id === id ? { ...p, turn: (p.turn + 90) % 360 } : p)));
@@ -375,11 +434,28 @@
 
   async function openSearch() {
     searching = true;
+    searchFrom = current;
     await tick();
     searchBox?.select();
     await readTexts();
   }
+  // Goes to the first match from here on. The text of a long file takes a moment to read.
+  $effect(() => {
+    if (hit >= 0 || !matches.length) return;
+    const next = matches.findIndex((m) => m.page >= searchFrom);
+    if (next >= 0) untrack(() => goToHit(next));
+    else if (!reading) untrack(() => goToHit(0));
+  });
+  function nextHit(by: number) {
+    if (hit < 0) return;
+    goToHit(hit + by);
+    searchFrom = matches[hit]?.page ?? searchFrom;
+  }
   async function readTexts() {
+    reading = true;
+    try { await readAll(); } finally { reading = false; }
+  }
+  async function readAll() {
     const found: typeof texts = {};
     let shown = performance.now();
     for (const p of pages) {
@@ -407,14 +483,50 @@
   }
 
   /** The file as it would be saved, with marks, form values and page order. */
-  async function build(state: PageRef[]) {
+  async function build(state: PageRef[], excerpt = false) {
     const sources = await Promise.all(docs.map(async (d) => ({
       password: d.password,
       bytes: d.proxy.annotationStorage.size ? await d.proxy.saveDocument() : d.bytes,
     })));
     const { buildPdf } = await import('./export');
     const font = async () => new Uint8Array(await invoke<ArrayBuffer>('unicode_font'));
-    return buildPdf(sources, state, font);
+    return buildPdf(sources, state, font, excerpt);
+  }
+  const write = (path: string, bytes: Uint8Array) => invoke('write_file', bytes, { headers: { path: encodeURIComponent(path) } });
+
+  /** Runs a job that writes a new file beside this one, and says how it went. */
+  async function saveNew(title: string, name: string, type: 'pdf' | 'png', make: () => Promise<Uint8Array>) {
+    const dest = await pickSave({ title, defaultPath: `${folderOf(file.path)}\\${name}.${type}`, filters: [{ name: type.toUpperCase(), extensions: [type] }] });
+    if (!dest) return;
+    if ([file.path, saveTo].some((own) => own?.toLowerCase() === dest.toLowerCase())) return toast.show('Pick another name. This would replace the open file.', true);
+    saving = true;
+    try {
+      await write(dest, await make());
+      toast.show(`Saved ${nameOf(dest)}`);
+    } catch (e) {
+      toast.show(`Could not save. ${e instanceof Error ? e.message : e}`, true);
+    } finally {
+      saving = false;
+    }
+  }
+  async function extract(index = current) {
+    if (saving || !canEdit) return;
+    finishTyping();
+    const chosen = await chooser.ask(pages.length, index);
+    if (!chosen) return;
+    const run = chosen.every((p, i) => !i || p === chosen[i - 1] + 1);
+    const name = chosen.length === 1 ? `page ${chosen[0] + 1}` : run ? `pages ${chosen[0] + 1}-${chosen.at(-1)! + 1}` : 'some pages';
+    await saveNew('Save pages as a new PDF', `${stemOf(file.path)} ${name}`, 'pdf', () => build(chosen.map((i) => pages[i]), true));
+  }
+  async function savePicture(index: number) {
+    if (saving || !canEdit) return;
+    finishTyping();
+    const page = pages[index];
+    await saveNew('Save the page as a picture', `${stemOf(file.path)} page ${index + 1}`, 'png', async () => {
+      const { drawPicture } = await import('./print');
+      const copy = await openPdf(await build([page], true), async () => docs[0].password ?? null);
+      try { return new Uint8Array(await (await drawPicture(copy.proxy, 1)).arrayBuffer()); } finally { copy.proxy.loadingTask.destroy(); }
+    });
   }
 
   async function print() {
@@ -464,7 +576,7 @@
     const state = pages;
     try {
       const bytes = await build(state);
-      await invoke('write_pdf', bytes, { headers: { path: encodeURIComponent(dest) } });
+      await write(dest, bytes);
       saveTo = dest;
       savedPages = state;
       formsChanged = false;
@@ -483,7 +595,7 @@
     const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
-      const run = { s: save, f: openSearch, g: askPage, p: print, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1), pagedown: () => step(1), pageup: () => step(-1) }[k];
+      const run = { s: e.shiftKey ? () => extract() : save, f: openSearch, g: askPage, p: print, z: e.shiftKey ? redo : undo, y: redo, '+': () => setZoom(zoom * 1.2), '=': () => setZoom(zoom * 1.2), '-': () => setZoom(zoom / 1.2), '0': () => setZoom(1), pagedown: () => step(1), pageup: () => step(-1) }[k];
       if (!run || (typing && (k === 'z' || k === 'y'))) return;
       e.preventDefault();
       run();
@@ -491,12 +603,20 @@
       if (printing) stopPrint = true;
       else if (searching) searching = false;
       else if (tool) tool = null;
+      else if (full) leaveFull();
       else selected = null;
-    } else if (typing) return;
+    } else if (e.key === 'F11') { e.preventDefault(); toggleFull(); }
+    else if (typing) return;
+    else if (k === 'w' && !e.altKey) fit();
     else if (k === 'd' && !e.altKey) night = !night;
     else if ((e.key === 'Delete' || e.key === 'Backspace') && selected) removeSelected();
     else {
       const onButton = (e.target as HTMLElement).matches?.('button, a');
+      if (full && !onButton) {
+        // One page fills the screen, so these keys turn pages
+        const turn = { ArrowRight: 1, ArrowLeft: -1, ' ': e.shiftKey ? -1 : 1 }[e.key];
+        if (turn) { e.preventDefault(); return go(Math.min(pages.length - 1, Math.max(0, current + turn))); }
+      }
       const page = areaH * 0.9;
       const by = { ArrowDown: [0, 60], ArrowUp: [0, -60], ArrowRight: [60, 0], ArrowLeft: [-60, 0], ' ': [0, e.shiftKey ? -page : page] }[e.key];
       if (by && !e.altKey && !(e.key === ' ' && onButton)) { e.preventDefault(); area?.scrollBy(by[0], by[1]); }
@@ -511,7 +631,9 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<!-- A highlight may end anywhere, also outside the pages -->
+<svelte:window {onkeydown} onpointermove={moved} onpointerup={() => { if (tool === 'highlight') setTimeout(highlightSelection); }} />
+{#if !full}
 <TitleBar name={nameOf(saveTo ?? file.path)} detail={pages.length ? `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}${dirty ? ', edited' : ''}` : ''} look="light" />
 
 <div class="bar">
@@ -523,7 +645,7 @@
   <button class={['icon-btn', { on: searching }]} aria-label="Search in document" title="Search (Ctrl+F)" disabled={!pages.length} onclick={() => (searching ? (searching = false) : openSearch())}><Icon name="search" /></button>
   <div class="space"></div>
   <button class="icon-btn" aria-label="Zoom out" title="Zoom out (Ctrl -)" onclick={() => setZoom(zoom / 1.2)}><Icon name="minus" /></button>
-  <button class="percent" aria-label="Fit width" title="Fit width" onclick={fitWidth}>{Math.round(zoom * 100)}%</button>
+  <button class="percent" aria-label="Fit width or page" title="Fit the width, then the whole page (W)" onclick={fit}>{Math.round(zoom * 100)}%</button>
   <button class="icon-btn" aria-label="Zoom in" title="Zoom in (Ctrl +)" onclick={() => setZoom(zoom * 1.2)}><Icon name="plus" /></button>
   <button class={['icon-btn', { on: night }]} aria-label="Dark pages" aria-pressed={night} title="Dark pages (D)" onclick={() => (night = !night)}><Icon name="moon" /></button>
   {#if asking}
@@ -534,18 +656,20 @@
   {:else}
     <button class="count" title="Go to a page (Ctrl+G)" disabled={!pages.length} onclick={askPage}>Page {pages.length ? current + 1 : 0} of {pages.length}</button>
   {/if}
+  <button class="icon-btn" aria-label="Full screen" title="Full screen (F11)" disabled={!pages.length} onclick={toggleFull}><Icon name="fullscreen" /></button>
   <button class="icon-btn" aria-label="Print" title="Print (Ctrl+P)" disabled={!pages.length || printing} onclick={print}><Icon name="print" /></button>
   <button class="save" disabled={!canEdit || saving} title="Save (Ctrl+S)" onclick={save}><Icon name="save" /><span>{saving ? 'Saving...' : 'Save'}</span></button>
 </div>
+{/if}
 
-<div class="body">
+<div class={['body', { full, still: full && still }]}>
   {#if failure}
     <p class="failure">{failure}</p>
   {:else}
-    <Rail {pages} {docs} {current} {canEdit} {outline} {starts} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} onremove={removePage} oncontents={openEntry} />
+    <Rail {pages} {docs} {current} {canEdit} {outline} {starts} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} onremove={removePage} onextract={extract} onpicture={savePicture} oncontents={openEntry} />
     <div class={['wrap', { night }]}>
       <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={() => (top = area!.scrollTop)} {onwheel}
-        role="presentation" onpointerup={() => { if (tool === 'highlight') setTimeout(highlightSelection); }}>
+        role="presentation">
         <div class="sheet" style:height="{layout.height}px" style:min-width="{layout.width + 40}px">
           {#each near as i (pages[i].id)}
             <div class="slot" style:top="{layout.list[i].y}px" style:width="{layout.list[i].w}px" style:height="{layout.list[i].h}px">
@@ -580,11 +704,11 @@
       {#if searching}
         <div class="search" role="search">
           <Icon name="search" size={18} />
-          <input bind:this={searchBox} bind:value={query} aria-label="Search in document" placeholder="Search" spellcheck="false" oninput={() => { hit = 0; if (matches.length) goToHit(0); }}
-            onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); goToHit(hit + (e.shiftKey ? -1 : 1)); } }} />
-          <output>{query.trim() ? (matches.length ? `${hit + 1} of ${matches.length}` : 'No matches') : ''}</output>
-          <button class="step" aria-label="Previous match" disabled={!matches.length} onclick={() => goToHit(hit - 1)}><Icon name="up" size={16} /></button>
-          <button class="step" aria-label="Next match" disabled={!matches.length} onclick={() => goToHit(hit + 1)}><Icon name="down" size={16} /></button>
+          <input bind:this={searchBox} bind:value={query} aria-label="Search in document" placeholder="Search" spellcheck="false" oninput={() => (hit = -1)}
+            onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); nextHit(e.shiftKey ? -1 : 1); } }} />
+          <output>{query.trim() ? (matches.length ? `${Math.max(1, hit + 1)} of ${matches.length}` : reading ? 'Searching...' : 'No matches') : ''}</output>
+          <button class="step" aria-label="Previous match" disabled={!matches.length} onclick={() => nextHit(-1)}><Icon name="up" size={16} /></button>
+          <button class="step" aria-label="Next match" disabled={!matches.length} onclick={() => nextHit(1)}><Icon name="down" size={16} /></button>
           <button class="step" aria-label="Close search" onclick={() => (searching = false)}><Icon name="close" size={16} /></button>
         </div>
       {/if}
@@ -594,6 +718,7 @@
 
 <Dialog bind:this={dialog} />
 <PasswordDialog bind:this={password} />
+<PagesDialog bind:this={chooser} />
 <SignDialog bind:this={signer} onuse={(s) => { stamp = s; tool = 'sign'; }} />
 <Toast bind:this={toast} />
 
@@ -616,6 +741,9 @@
   @container (max-width: 1160px) { .tool span { display: none; } }
   @container (max-width: 860px) { .count, .save span, i { display: none; } }
   .body { flex: 1; min-height: 0; display: flex; }
+  .full > :global(nav) { display: none; }
+  .full .area { background: #17102a; scrollbar-width: none; }
+  .still { cursor: none; }
   .failure { margin: auto; padding: 0 40px; text-align: center; }
   .wrap { flex: 1; min-width: 0; position: relative; }
   .area { position: absolute; inset: 0; overflow: auto; overflow-anchor: none; }

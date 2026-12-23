@@ -27,10 +27,10 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// Keeps COM alive on this thread for as long as it is held.
-struct Com(bool);
+pub struct Com(bool);
 
 impl Com {
-    fn start() -> Self {
+    pub fn start() -> Self {
         Self(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
     }
 }

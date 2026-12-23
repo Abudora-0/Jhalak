@@ -4,10 +4,11 @@ mod images;
 mod pdf;
 mod shell;
 mod sizes;
+mod wic;
 mod windows_open;
 
 use files::Kind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::http::{Request, Response};
 use tauri::{AppHandle, Manager, WindowEvent};
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
@@ -27,11 +28,31 @@ fn open_from_args(app: &AppHandle, args: &[String], cwd: &Path) {
     }
 }
 
+fn path_in(request: &Request<Vec<u8>>) -> PathBuf {
+    let encoded = request.uri().path().trim_start_matches('/');
+    percent_encoding::percent_decode_str(encoded).decode_utf8_lossy().into_owned().into()
+}
+
+/// Answers `picture://<path>` with a PNG of an image the page cannot read by itself.
+fn picture(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let path = path_in(&request);
+    let origin = request.headers().get("Origin").cloned();
+    let mut reply = Response::builder().header("Cache-Control", "no-cache");
+    if let Some(origin) = origin {
+        reply = reply.header("Access-Control-Allow-Origin", origin);
+    }
+    // The page may only read what was opened, the same as for every other image
+    let allowed = app.asset_protocol_scope().is_allowed(&path);
+    match allowed.then(|| images::for_page(&path)) {
+        Some(Ok(png)) => reply.header("Content-Type", "image/png").body(png),
+        _ => reply.status(404).body(Vec::new()),
+    }
+    .expect("valid response")
+}
+
 /// Answers `thumb://<path>` with a small picture of a video or an image.
 fn thumb(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let encoded = request.uri().path().trim_start_matches('/');
-    let path = percent_encoding::percent_decode_str(encoded).decode_utf8_lossy();
-    let path = Path::new(path.as_ref());
+    let path = &path_in(&request);
     let found = match Kind::of(path) {
         Some(Kind::Image) => shell::thumbnail(path, 192),
         Some(Kind::Video) => shell::thumbnail(path, 192).or_else(|| {
@@ -66,6 +87,10 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || responder.respond(thumb(&app, request)));
         })
+        .register_asynchronous_uri_scheme_protocol("picture", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(picture(&app, request)));
+        })
         .manage(windows_open::Windows::default())
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { .. } => {
@@ -76,13 +101,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             files::delete_file,
+            files::file_exists,
             files::media_seconds,
             files::siblings,
             images::image_info,
+            images::image_problem,
             images::save_image_copy,
             pdf::open_link,
             pdf::unicode_font,
-            pdf::write_pdf,
+            pdf::write_file,
             windows_open::current_file,
             windows_open::now_showing,
             windows_open::open_files,

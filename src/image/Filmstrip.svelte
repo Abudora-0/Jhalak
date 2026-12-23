@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { extOf, fileUrl, nameOf, thumbUrl } from '../lib/file';
+  import { extOf, nameOf, pictureUrl, thumbUrl } from '../lib/file';
 
   let { paths, current, version, onpick }: { paths: string[]; current: string; version: number; onpick: (p: string) => void } = $props();
 
@@ -11,6 +11,14 @@
   // Only the thumbnails in view exist, so a folder of thousands stays light
   const first = $derived(Math.max(0, Math.floor(left / CELL) - 3));
   const visible = $derived(paths.slice(first, first + Math.ceil(width / CELL) + 6));
+
+  // Explorer has no picture of these
+  const direct = (p: string) => ['svg', 'ico'].includes(extOf(p));
+  function onerror(e: Event, p: string) {
+    const img = e.currentTarget as HTMLImageElement;
+    if (img.src === pictureUrl(p)) img.style.visibility = 'hidden';
+    else img.src = pictureUrl(p);
+  }
 
   // Gliding there on opening would load every thumbnail on the way
   let settled = false;
@@ -27,7 +35,7 @@
   <div class="row" style:width="{paths.length * CELL}px">
     {#each visible as p, i (p)}
       <button style:left="{(first + i) * CELL + 5}px" aria-label={nameOf(p)} aria-current={p === current} title={nameOf(p)} tabindex={p === current ? 0 : -1} onclick={() => onpick(p)}>
-        <img src={extOf(p) === 'svg' ? fileUrl(p) : `${thumbUrl(p)}?v=${version}`} alt="" onerror={(e) => ((e.currentTarget as HTMLElement).style.visibility = 'hidden')} />
+        <img src={direct(p) ? pictureUrl(p) : `${thumbUrl(p)}?v=${version}`} alt="" onerror={(e) => onerror(e, p)} />
       </button>
     {/each}
   </div>

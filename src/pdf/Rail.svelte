@@ -6,14 +6,15 @@
   import type { Entry } from './outline';
   import Thumb from './Thumb.svelte';
 
-  let { pages, docs, current, canEdit, outline, starts, onpick, onmove, onmerge, onrotate, onremove, oncontents }: {
+  let { pages, docs, current, canEdit, outline, starts, onpick, onmove, onmerge, onrotate, onremove, onextract, onpicture, oncontents }: {
     pages: PageRef[]; docs: OpenPdf[]; current: number; canEdit: boolean;
     onpick: (index: number) => void; onmove: (id: string, to: number) => void; onmerge: (at: number) => void; onrotate: (index: number) => void;
-    onremove: (index: number) => void; outline: Entry[]; starts: (number | undefined)[]; oncontents: (entry: Entry) => void;
+    onremove: (index: number) => void; onextract: (index: number) => void; onpicture: (index: number) => void; outline: Entry[]; starts: (number | undefined)[]; oncontents: (entry: Entry) => void;
   } = $props();
 
   const STEP = 158;
   const TOP = 16;
+  const MENU = 294; // height of the menu
   let list = $state<HTMLElement>();
   let scroll = $state(0);
   let height = $state(0);
@@ -71,7 +72,7 @@
     else if (e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); onremove(index); }
   }
 
-  const open = (x: number, y: number, at: number) => canEdit && (menu = { x, y: Math.min(y, innerHeight - 280), at });
+  const open = (x: number, y: number, at: number) => canEdit && (menu = { x, y: Math.max(8, Math.min(y, innerHeight - MENU - 8)), at });
   function run(action: (at: number) => void) {
     const at = menu!.at;
     menu = null;
@@ -100,7 +101,7 @@
       {#if drag}<div class="line" style:top="{TOP + drag.to * STEP - 9}px"></div>{/if}
     </div>
   </div>
-  <button class="more" disabled={!canEdit} aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - 242, current); }}>
+  <button class="more" disabled={!canEdit} aria-haspopup="menu" aria-expanded={menu !== null} onclick={(e) => { const b = e.currentTarget.getBoundingClientRect(); open(b.left + 8, b.top - MENU - 4, current); }}>
     <Icon name="more" />Pages
   </button>
   {/if}
@@ -122,6 +123,8 @@
     <button role="menuitem" disabled={menu.at === 0} onclick={() => run((at) => onmove(pages[at].id, at - 1))}><Icon name="up" size={18} />Move up</button>
     <button role="menuitem" disabled={menu.at === pages.length - 1} onclick={() => run((at) => onmove(pages[at].id, at + 2))}><Icon name="down" size={18} />Move down</button>
     <button role="menuitem" disabled={pages.length === 1} onclick={() => run(onremove)}><Icon name="trash" size={18} />Remove page {menu.at + 1}</button>
+    <button role="menuitem" onclick={() => run(onextract)}><Icon name="save" size={18} />Save pages as a new PDF...</button>
+    <button role="menuitem" onclick={() => run(onpicture)}><Icon name="picture" size={18} />Save page {menu.at + 1} as a picture...</button>
   </div>
 {/if}
 

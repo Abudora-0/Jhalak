@@ -336,8 +336,16 @@ function dropPages(doc: PDFDocument, kept: PDFPage[]) {
   sweep(doc);
 }
 
-/** Writes the pages in their new order, with rotation and marks, on top of the first source. */
-export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont: () => Promise<Uint8Array>): Promise<Uint8Array> {
+/** What belongs to the whole file and not to a few of its pages: contents, attachments, scripts, page names. */
+function forgetFile(doc: PDFDocument) {
+  for (const key of ['Outlines', 'Names', 'Dests', 'PageLabels', 'OpenAction', 'AA', 'Threads', 'Collection', 'AF']) doc.catalog.delete(PDFName.of(key));
+}
+
+/**
+ * Writes the pages in their new order, with rotation and marks, on top of the first source.
+ * An `excerpt` holds a few pages of the file and nothing about the others.
+ */
+export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont: () => Promise<Uint8Array>, excerpt = false): Promise<Uint8Array> {
   const doc = await load(sources[0]);
   const own = doc.getPages();
   const untouched = pages.length === own.length && pages.every((p, i) => p.source === 0 && p.index === i);
@@ -354,6 +362,7 @@ export async function buildPdf(sources: Source[], pages: PageRef[], unicodeFont:
     }
     result = pages.map((p) => (p.source === 0 ? own[p.index] : others.get(p.source)!.get(p.index)!));
     setPages(doc, result);
+    if (excerpt) forgetFile(doc);
     if (others.size || pages.length < own.length) dropPages(doc, result);
   }
 

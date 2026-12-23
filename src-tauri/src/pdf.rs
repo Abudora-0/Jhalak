@@ -4,9 +4,10 @@ use std::io::Write;
 use std::path::PathBuf;
 use tauri::ipc::{InvokeBody, Request, Response};
 
-/// Saves the bytes in the request body. The page only calls this after the user picked where.
+/// Saves a PDF, or a picture of one of its pages, from the request body.
+/// The page only calls this after the user picked where.
 #[tauri::command(async)]
-pub fn write_pdf(request: Request) -> Result<(), String> {
+pub fn write_file(request: Request) -> Result<(), String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("No data to save".into());
     };
@@ -21,8 +22,13 @@ pub fn write_pdf(request: Request) -> Result<(), String> {
             .map_err(|e| e.to_string())?
             .as_ref(),
     );
-    if Kind::of(&path) != Some(Kind::Pdf) || !bytes.starts_with(b"%PDF-") {
-        return Err("The name must end in .pdf".into());
+    let (ending, start): (_, &[u8]) = match Kind::of(&path) {
+        Some(Kind::Pdf) => ("pdf", b"%PDF-"),
+        _ => ("png", b"\x89PNG"),
+    };
+    let named = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending));
+    if !named || !bytes.starts_with(start) {
+        return Err("The name must end in .pdf, or .png for a picture".into());
     }
     write_safely(&path, |out| out.write_all(bytes).map_err(|e| e.to_string()))
 }

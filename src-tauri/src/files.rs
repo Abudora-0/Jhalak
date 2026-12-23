@@ -1,5 +1,7 @@
 use crate::shell;
 use serde::Serialize;
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -15,12 +17,28 @@ impl Kind {
     pub fn of(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         match ext.as_str() {
-            "mkv" | "mp4" | "webm" | "avi" | "mov" => Some(Self::Video),
-            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" => Some(Self::Image),
+            "mkv" | "mp4" | "webm" | "avi" | "mov" | "m4v" | "wmv" | "flv" | "mpg" | "mpeg"
+            | "ts" | "mts" | "m2ts" | "3gp" | "ogv" => Some(Self::Video),
+            "jpg" | "jpeg" | "jfif" | "png" | "gif" | "webp" | "avif" | "bmp" | "ico" | "svg"
+            | "tif" | "tiff" | "heic" | "heif" => Some(Self::Image),
             "pdf" => Some(Self::Pdf),
             _ => None,
         }
     }
+
+    /// Like `of`, but looks inside a `.ts` file, which is more often TypeScript than video.
+    pub fn of_file(path: &Path) -> Option<Self> {
+        let kind = Self::of(path)?;
+        let ts = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ts"));
+        (!ts || is_transport_stream(path)).then_some(kind)
+    }
+}
+
+/// Every packet of a transport stream is 188 bytes long and starts with the same byte.
+fn is_transport_stream(path: &Path) -> bool {
+    let mut start = [0; 189];
+    let read = File::open(path).and_then(|mut file| file.read_exact(&mut start));
+    read.is_ok() && start[0] == 0x47 && start[188] == 0x47
 }
 
 #[derive(Serialize)]
@@ -36,7 +54,7 @@ fn same_kind(path: &Path) -> Option<Vec<String>> {
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|t| !t.is_dir()))
         .map(|entry| entry.path())
-        .filter(|p| Kind::of(p) == Some(kind))
+        .filter(|p| Kind::of_file(p) == Some(kind))
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
     paths.sort_by(|a, b| shell::explorer_order(a, b));
@@ -46,7 +64,12 @@ fn same_kind(path: &Path) -> Option<Vec<String>> {
 #[tauri::command(async)]
 pub fn siblings(app: AppHandle, path: PathBuf) -> Folder {
     let own = path.to_string_lossy().into_owned();
-    let paths = same_kind(&path).unwrap_or_default();
+    let mut paths = same_kind(&path).unwrap_or_default();
+    // A file that was removed elsewhere keeps its place until the window moves on
+    if !paths.iter().any(|p| p.eq_ignore_ascii_case(&own)) {
+        paths.push(own.clone());
+        paths.sort_by(|a, b| shell::explorer_order(a, b));
+    }
     if Kind::of(&path) == Some(Kind::Image) {
         if let Some(folder) = path.parent() {
             let _ = app.asset_protocol_scope().allow_directory(folder, false);
@@ -57,10 +80,13 @@ pub fn siblings(app: AppHandle, path: PathBuf) -> Folder {
             let _ = app.asset_protocol_scope().allow_file(file);
         }
     }
-    match paths.iter().position(|p| p.eq_ignore_ascii_case(&own)) {
-        Some(index) => Folder { paths, index },
-        None => Folder { paths: vec![own], index: 0 },
-    }
+    let index = paths.iter().position(|p| p.eq_ignore_ascii_case(&own)).unwrap_or_default();
+    Folder { paths, index }
+}
+
+#[tauri::command(async)]
+pub fn file_exists(path: PathBuf) -> bool {
+    path.exists()
 }
 
 #[tauri::command(async)]
@@ -68,12 +94,16 @@ pub fn media_seconds(path: PathBuf) -> Option<f64> {
     shell::seconds(&path)
 }
 
+/// Says whether there was still something to delete.
 #[tauri::command(async)]
-pub fn delete_file(path: PathBuf) -> Result<(), String> {
+pub fn delete_file(path: PathBuf) -> Result<bool, String> {
     if Kind::of(&path) != Some(Kind::Image) {
         return Err("Only images can be deleted from Jhalak".into());
     }
-    shell::recycle(&path)
+    if !path.exists() {
+        return Ok(false);
+    }
+    shell::recycle(&path).map(|()| true)
 }
 
 #[cfg(test)]
@@ -87,6 +117,21 @@ mod tests {
         assert_eq!(Kind::of(Path::new("x.pdf")), Some(Kind::Pdf));
         assert_eq!(Kind::of(Path::new("notes.txt")), None);
         assert_eq!(Kind::of(Path::new("noext")), None);
+    }
+
+    #[test]
+    fn typescript_is_not_a_video() {
+        let dir = std::env::temp_dir().join(format!("jhalak-ts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (code, film) = (dir.join("main.ts"), dir.join("film.TS"));
+        std::fs::write(&code, "Generated".repeat(40)).unwrap();
+        let mut packets = vec![0u8; 188 * 3];
+        packets.iter_mut().step_by(188).for_each(|b| *b = 0x47);
+        std::fs::write(&film, packets).unwrap();
+        assert_eq!(Kind::of_file(&code), None);
+        assert_eq!(Kind::of_file(&film), Some(Kind::Video));
+        assert_eq!(same_kind(&film).unwrap().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

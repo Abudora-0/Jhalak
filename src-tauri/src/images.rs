@@ -1,15 +1,73 @@
+use crate::wic;
 use image::codecs::{bmp::BmpEncoder, jpeg::JpegEncoder, png::PngEncoder, webp::WebPEncoder};
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Rgb, RgbImage};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize)]
 pub struct Info {
     bytes: u64,
     taken: Option<String>,
+    /// Only for files that can hold several pictures
+    sheets: Option<u32>,
+}
+
+/// True for the types that only Windows can read. `page` leaves out what the page shows by itself.
+fn needs_windows(path: &Path, page: bool) -> bool {
+    let ext = path.extension().unwrap_or_default().to_ascii_lowercase();
+    match ext.to_str() {
+        Some("tif" | "tiff" | "heic" | "heif") => true,
+        Some("avif") => !page,
+        _ => false,
+    }
+}
+
+/// HEIC pictures come out of the decoder upright, whatever their camera data says.
+fn tiff_orientation(path: &Path) -> Orientation {
+    let read = || {
+        let data = exif_in(path)?;
+        let field = data.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?;
+        Orientation::from_exif(field.value.get_uint(0)?.try_into().ok()?)
+    };
+    let tiff = path.extension().is_some_and(|e| e.to_ascii_lowercase().to_string_lossy().starts_with("tif"));
+    tiff.then(read).flatten().unwrap_or(Orientation::NoTransforms)
+}
+
+fn read_with_windows(path: &Path) -> Result<wic::Decoded, String> {
+    let mut decoded = wic::decode(path)?;
+    decoded.image.apply_orientation(tiff_orientation(path));
+    Ok(decoded)
+}
+
+/// A PNG of a picture that the page cannot show by itself.
+pub fn for_page(path: &Path) -> Result<Vec<u8>, String> {
+    let wic::Decoded { image, profile } = read_with_windows(path)?;
+    let mut out = Vec::new();
+    write_as(image, Extras { profile, exif: None }, "png", &mut out)?;
+    Ok(out)
+}
+
+/// Why a picture did not appear.
+#[tauri::command(async)]
+pub fn image_problem(path: PathBuf) -> String {
+    if !path.exists() {
+        return "This image is no longer there.".into();
+    }
+    let mut start = [0; 12];
+    let _ = File::open(&path).and_then(|mut file| file.read_exact(&mut start));
+    let windows = needs_windows(&path, true);
+    // The type is written after the length of the first box
+    if windows && &start[4..8] == b"ftyp" {
+        return "Windows cannot read this photo yet. Photos from an iPhone need the HEVC Video Extensions from the Microsoft Store.".into();
+    }
+    if windows && matches!(&start[..4], b"II*\0" | b"MM\0*") {
+        return "Windows cannot read this kind of TIFF.".into();
+    }
+    "This image could not be read. The file may be damaged.".into()
 }
 
 #[derive(Deserialize)]
@@ -38,14 +96,13 @@ pub struct Edit {
 
 /// Date, camera and exposure of the original. Its location and its thumbnail, which would
 /// still show what was cropped away, are left out on purpose.
-fn camera_data(raw: Vec<u8>) -> Option<Vec<u8>> {
+fn camera_data(data: &exif::Exif) -> Option<Vec<u8>> {
     use exif::Tag;
     const KEEP: [Tag; 14] = [
         Tag::Make, Tag::Model, Tag::LensModel, Tag::Artist, Tag::Copyright, Tag::DateTimeOriginal,
         Tag::DateTimeDigitized, Tag::OffsetTimeOriginal, Tag::SubSecTimeOriginal, Tag::ExposureTime,
         Tag::FNumber, Tag::PhotographicSensitivity, Tag::FocalLength, Tag::FocalLengthIn35mmFilm,
     ];
-    let data = exif::Reader::new().read_raw(raw).ok()?;
     let mut writer = exif::experimental::Writer::new();
     let kept = data.fields().filter(|f| f.ifd_num == exif::In::PRIMARY && KEEP.contains(&f.tag));
     let mut any = false;
@@ -58,11 +115,13 @@ fn camera_data(raw: Vec<u8>) -> Option<Vec<u8>> {
     any.then(|| out.into_inner())
 }
 
+fn exif_in(path: &Path) -> Option<exif::Exif> {
+    let mut file = BufReader::new(File::open(path).ok()?);
+    exif::Reader::new().read_from_container(&mut file).ok()
+}
+
 fn taken(path: &Path) -> Option<String> {
-    let file = File::open(path).ok()?;
-    let data = exif::Reader::new()
-        .read_from_container(&mut BufReader::new(file))
-        .ok()?;
+    let data = exif_in(path)?;
     let field = data.get_field(exif::Tag::DateTimeOriginal, exif::In::PRIMARY)?;
     let exif::Value::Ascii(ref text) = field.value else {
         return None;
@@ -81,6 +140,7 @@ pub fn image_info(path: PathBuf) -> Result<Info, String> {
     Ok(Info {
         bytes: meta.len(),
         taken: taken(&path),
+        sheets: needs_windows(&path, true).then(|| wic::count(&path)).flatten(),
     })
 }
 
@@ -116,20 +176,41 @@ struct Extras {
     exif: Option<Vec<u8>>,
 }
 
-fn edit_image(path: &Path, edit: &Edit) -> Result<(DynamicImage, Extras), String> {
-    let mut decoder = ImageReader::open(path)
+/// A profile for another colour model than the copy has would spoil its colours.
+fn matching_profile(profile: Vec<u8>, image: &DynamicImage) -> Option<Vec<u8>> {
+    let model: &[u8] = if image.color().has_color() { b"RGB " } else { b"GRAY" };
+    (profile.get(16..20) == Some(model)).then_some(profile)
+}
+
+/// The picture the way it is shown, before any edit.
+fn read_image(path: &Path) -> Result<(DynamicImage, Extras), String> {
+    if needs_windows(path, false) {
+        let wic::Decoded { image, profile } = read_with_windows(path)?;
+        return Ok((image, Extras { profile, exif: exif_in(path).as_ref().and_then(camera_data) }));
+    }
+    let reader = ImageReader::open(path)
         .and_then(|r| r.with_guessed_format())
-        .map_err(|e| e.to_string())?
-        .into_decoder()
         .map_err(|e| e.to_string())?;
+    let format = reader.format();
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let camera = decoder.exif_metadata().ok().flatten();
+    let camera = camera.and_then(|raw| exif::Reader::new().read_raw(raw).ok());
     let extras = Extras {
         profile: decoder.icc_profile().ok().flatten(),
-        exif: decoder.exif_metadata().ok().flatten().and_then(camera_data),
+        exif: camera.as_ref().and_then(camera_data),
     };
-    let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    // Browsers show WebP the way it is stored
+    if format == Some(ImageFormat::WebP) {
+        orientation = Orientation::NoTransforms;
+    }
     let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     image.apply_orientation(orientation);
+    Ok((image, extras))
+}
 
+fn edit_image(path: &Path, edit: &Edit) -> Result<(DynamicImage, Extras), String> {
+    let (mut image, extras) = read_image(path)?;
     image = match edit.turns % 4 {
         1 => image.rotate90(),
         2 => image.rotate180(),
@@ -176,7 +257,7 @@ fn write_as(
         image: &DynamicImage,
     ) -> Result<(), String> {
         // Not every format can hold these
-        if let Some(profile) = extras.profile {
+        if let Some(profile) = extras.profile.and_then(|p| matching_profile(p, image)) {
             let _ = encoder.set_icc_profile(profile);
         }
         if let Some(exif) = extras.exif {
@@ -185,7 +266,7 @@ fn write_as(
         image.write_with_encoder(encoder).map_err(|e| e.to_string())
     }
     match ext {
-        "jpg" | "jpeg" => finish(
+        "jpg" | "jpeg" | "jfif" => finish(
             JpegEncoder::new_with_quality(out, 92),
             extras,
             &on_white(image).into(),
@@ -355,6 +436,70 @@ mod tests {
             assert!(data.get_field(Tag::GPSLatitude, In::PRIMARY).is_none());
             assert!(data.get_field(Tag::Orientation, In::PRIMARY).is_none());
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The camera data of a picture taken sideways.
+    fn sideways() -> Vec<u8> {
+        let value = exif::Value::Short(vec![6]);
+        let field = exif::Field { tag: exif::Tag::Orientation, ifd_num: exif::In::PRIMARY, value };
+        let mut writer = exif::experimental::Writer::new();
+        writer.push_field(&field);
+        let mut raw = std::io::Cursor::new(Vec::new());
+        writer.write(&mut raw, true).unwrap();
+        raw.into_inner()
+    }
+
+    #[test]
+    fn sideways_webp_is_read_the_way_it_is_shown() {
+        let dir = folder("webp");
+        let input = dir.join("in.webp");
+        let mut encoder = WebPEncoder::new_lossless(File::create(&input).unwrap());
+        encoder.set_exif_metadata(sideways()).unwrap();
+        DynamicImage::new_rgba8(4, 2).write_with_encoder(encoder).unwrap();
+        save_image_copy(input, dir.join("out.png"), edit(0, false, [0, 0, 4, 2], [4, 2])).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_profile_for_print_colours_is_dropped() {
+        let profile = |model: &[u8]| [&[0; 16], model, &[0; 8]].concat();
+        let (colour, gray) = (DynamicImage::new_rgb8(1, 1), DynamicImage::new_luma8(1, 1));
+        assert!(matching_profile(profile(b"RGB "), &colour).is_some());
+        assert!(matching_profile(profile(b"CMYK"), &colour).is_none());
+        assert!(matching_profile(profile(b"GRAY"), &gray).is_some());
+        assert!(matching_profile(profile(b"RGB "), &gray).is_none());
+        assert!(matching_profile(vec![1, 2, 3], &colour).is_none());
+    }
+
+    /// 2x1, red then blue, no compression. The camera was held sideways.
+    fn tiff() -> Vec<u8> {
+        let tags: [(u16, u32); 9] =
+            [(256, 2), (257, 1), (258, 8), (259, 1), (262, 2), (273, 122), (274, 6), (277, 3), (279, 6)];
+        let mut out = b"II*\0\x08\0\0\0\x09\0".to_vec();
+        for (tag, value) in tags {
+            out.extend(tag.to_le_bytes());
+            out.extend([if tag == 273 || tag == 279 { 4 } else { 3 }, 0, 1, 0, 0, 0]);
+            out.extend(value.to_le_bytes());
+        }
+        out.extend([0; 4]);
+        out.extend([255, 0, 0, 0, 0, 255]);
+        out
+    }
+
+    #[test]
+    fn windows_reads_tiff_upright() {
+        let dir = folder("tiff");
+        let input = dir.join("in.tif");
+        std::fs::write(&input, tiff()).unwrap();
+        let shown = image::load_from_memory(&for_page(&input).unwrap()).unwrap().into_rgb8();
+        assert_eq!(shown.dimensions(), (1, 2));
+        assert_eq!((shown.get_pixel(0, 0).0, shown.get_pixel(0, 1).0), ([255, 0, 0], [0, 0, 255]));
+        assert_eq!(wic::count(&input), Some(1));
+
+        let out = dir.join("out.jpg");
+        save_image_copy(input, out.clone(), edit(0, false, [0, 0, 1, 2], [1, 2])).unwrap();
+        assert_eq!(image::image_dimensions(out).unwrap(), (1, 2));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
