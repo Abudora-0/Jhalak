@@ -58,7 +58,7 @@
 
     <main id="main" tabindex="-1">
       <h1>Jhalak docs</h1>
-      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. It is written for version 1.2.0.</p>
+      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. It is written for version 1.3.0.</p>
 
       <section id="install">
         <h2>Install</h2>
@@ -91,8 +91,8 @@
           <caption>File types</caption>
           <thead><tr><th scope="col">Kind</th><th scope="col">Types</th></tr></thead>
           <tbody>
-            <tr><td>Video</td><td>MKV, MP4, WebM, AVI, MOV</td></tr>
-            <tr><td>Images</td><td>JPG, PNG, GIF, WebP, BMP, SVG</td></tr>
+            <tr><td>Video</td><td>MKV, MP4, M4V, WebM, AVI, MOV, WMV, FLV, MPG, MPEG, TS, MTS, M2TS, 3GP, OGV</td></tr>
+            <tr><td>Images</td><td>JPG, JFIF, PNG, GIF, WebP, AVIF, HEIC, HEIF, TIFF, BMP, ICO, SVG</td></tr>
             <tr><td>PDF</td><td>PDF, including files with a password</td></tr>
           </tbody>
         </table>
@@ -102,11 +102,13 @@
         <h2>Video</h2>
         <h3>Play</h3>
         <p>Click the bar to jump, or use the arrow keys. <kbd>[</kbd> and <kbd>]</kbd> change the speed and <kbd>Backspace</kbd> puts it back to normal. If the video has chapters, you can jump between them.</p>
+        <p>The volume goes up to 130% for videos that are too quiet. The part of the slider above 100% is pink, and the extra volume is not kept for the next time.</p>
         <h3>Subtitles and audio</h3>
         <p>A subtitle file with a similar name in the same folder is loaded with the video. To use another one, open the subtitle menu and load an SRT, ASS, SSA, VTT or SUB file. If the video has more than one audio track, you can pick one from the audio menu.</p>
         <p>If the words or the sound do not match the picture, change the timing in the same menus. The subtitle menu also has a size setting, which stays for the next video. Timing goes back to normal with each video.</p>
         <h3>Repeat</h3>
         <p>The repeat menu plays the whole video again and again. To repeat a part, press <kbd>R</kbd> where it starts and again where it ends. A third press turns it off.</p>
+        <p>When a video ends, the next one in the folder starts. To stop after each video, turn off Go on to the next video in the same menu.</p>
         <h3>Playlist and resume</h3>
         <p>The other videos in the folder form the playlist, which opens with <kbd>P</kbd>. A video you left partway opens where you stopped. Jhalak remembers this for the last 200 videos.</p>
         <h3>Screenshots and the mini player</h3>
@@ -119,6 +121,7 @@
         <p><kbd>F5</kbd> starts a slideshow of the folder with a new picture every four seconds. <kbd>Space</kbd> pauses it and <kbd>Esc</kbd> ends it. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture and <kbd>Ctrl</kbd>+<kbd>P</kbd> prints it.</p>
         <p>Rotating and flipping while you view a picture does not change the file. To keep the change, make it in the editor and save a copy.</p>
         <p>Delete asks first, then moves the file to the Recycle Bin.</p>
+        <p>HEIC, HEIF and TIFF pictures are read by the decoders in Windows. HEIC photos from an iPhone also need the HEVC Video Extensions from the Microsoft Store. If a TIFF holds several sheets, Jhalak shows the first and the details panel says how many there are.</p>
       </section>
 
       <section id="editing">
@@ -126,21 +129,24 @@
         <ol>
           <li>Press <kbd>E</kbd> or choose Edit.</li>
           <li>Crop with the frame, freely or in a fixed shape. You can also rotate, flip, resize, and change brightness, contrast, saturation and warmth.</li>
+          <li>To take a step back, press <kbd>Ctrl</kbd>+<kbd>Z</kbd>. Reset removes every change.</li>
           <li>Choose Save a copy, or press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
         </ol>
-        <p>Copies can be saved as JPG, PNG, WebP or BMP. A copy keeps the photo's date, camera and exposure. Its location is left out. SVG files can be viewed but not edited.</p>
+        <p>Copies can be saved as JPG, PNG, WebP or BMP. A copy keeps the photo's date, camera and exposure. Its location is left out. SVG and ICO files can be viewed but not edited.</p>
       </section>
 
       <section id="pdf">
         <h2>PDF</h2>
         <h3>Read</h3>
-        <p>A PDF opens on the page where you stopped. If the file has a table of contents, you can open it beside the page. <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to a page by number, and <kbd>D</kbd> turns the pages dark for reading at night.</p>
+        <p>A PDF opens on the page where you stopped. If the file has a table of contents, you can open it beside the page. <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to a page by number, and <kbd>D</kbd> turns the pages dark for reading at night. <kbd>W</kbd> fits the width, and once more fits the whole page.</p>
+        <p><kbd>F11</kbd> fills the screen with one page. The arrow keys and <kbd>Space</kbd> turn the pages, and <kbd>Esc</kbd> goes back.</p>
         <h3>Mark up and sign</h3>
         <p>The toolbar has tools to highlight, add text, draw and sign. A signature can be drawn or taken from a picture. Press <kbd>Esc</kbd> to put a tool away, and select a mark and press <kbd>Delete</kbd> to remove it.</p>
         <h3>Forms</h3>
         <p>Click a field in the form and type. What you fill in is kept when you save.</p>
         <h3>Pages</h3>
         <p>Drag the page thumbnails to change their order. You can also rotate and remove pages, and merge in other PDF files.</p>
+        <p>To keep only some pages, right-click a thumbnail and choose Save pages as a new PDF. Type the pages you want, for example 2-4, 7. The same menu saves a page as a PNG picture. The open file does not change.</p>
         <p>A removed page is taken out of the saved file completely. If the file has a table of contents, entries that led to that page stay but no longer go anywhere.</p>
         <h3>Print</h3>
         <p><kbd>Ctrl</kbd>+<kbd>P</kbd> prints the document with your marks and form values. Files whose owner does not allow printing cannot be printed.</p>
@@ -207,6 +213,7 @@
             <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
             <tbody>
               <tr><td>Arrow keys</td><td>Move the crop frame, or ten times as far with <kbd>Shift</kbd></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo or redo an edit</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save a copy</td></tr>
               <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
             </tbody>
@@ -220,9 +227,12 @@
               <tr><td><kbd>D</kbd></td><td>Dark pages</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Print</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td><td>Save pages as a new PDF</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo or redo</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>Zoom in or out</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>100%</td></tr>
+              <tr><td><kbd>W</kbd></td><td>Fit the width, then the whole page</td></tr>
+              <tr><td><kbd>F11</kbd></td><td>Full screen</td></tr>
               <tr><td><kbd>Space</kbd>, arrow keys</td><td>Scroll</td></tr>
               <tr><td><kbd>PageUp</kbd> / <kbd>PageDown</kbd></td><td>Previous or next page</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>Ctrl</kbd>+<kbd>PageDown</kbd></td><td>Previous or next PDF in the folder</td></tr>

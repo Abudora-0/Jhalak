@@ -5,6 +5,8 @@ import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, PDFString, Stan
 import { buildPdf } from '../src/pdf/export.ts';
 import { bounds, moved, place, reorder, type Mark, type PageRef } from '../src/pdf/marks.ts';
 import { entryAt, flatten, openEntries } from '../src/pdf/outline.ts';
+import { parsePages } from '../src/pdf/ranges.ts';
+import { mergeBoxes } from '../src/pdf/rects.ts';
 
 const segoe = async () => new Uint8Array(await readFile('C:/Windows/Fonts/segoeui.ttf'));
 
@@ -244,4 +246,37 @@ test('the current entry is the last one that has started', () => {
   assert.equal(entryAt([0, 2, 2, undefined, 7], 1), 0);
   assert.equal(entryAt([0, 2, 2, undefined, 7], 5), 2);
   assert.equal(entryAt([3, -1], 1), -1);
+});
+
+test('an excerpt says nothing about the rest of the file', async () => {
+  const doc = await PDFDocument.load(await sample([100, 200, 300]));
+  const { context } = doc;
+  const root = context.nextRef();
+  const entry = context.register(context.obj({ Title: PDFString.of('secret chapter'), Parent: root, Dest: [doc.getPage(2).ref, 'Fit'] }));
+  context.assign(root, context.obj({ Type: 'Outlines', First: entry, Last: entry, Count: 1 }));
+  doc.catalog.set(PDFName.of('Outlines'), root);
+  await doc.attach(new TextEncoder().encode('secret notes'), 'secret notes.txt');
+  const bytes = await doc.save();
+
+  const part = await buildPdf([{ bytes }], refs([[0, 1]]), segoe, true);
+  const out = await PDFDocument.load(part);
+  assert.deepEqual(widths(out), [200]);
+  assert.deepEqual(await secrets(part), []);
+  for (const key of ['Outlines', 'Names']) assert.equal(out.catalog.has(PDFName.of(key)), false, key);
+  // Saving the whole file keeps them
+  assert.ok((await PDFDocument.load(await buildPdf([{ bytes }], refs([[0, 0], [0, 1]]), segoe))).catalog.has(PDFName.of('Outlines')));
+});
+
+test('page ranges', () => {
+  assert.deepEqual(parsePages('2-4, 7', 9), [1, 2, 3, 6]);
+  assert.deepEqual(parsePages(' 3 ', 9), [2]);
+  assert.deepEqual(parsePages('5 - 3;1 9', 9), [4, 3, 2, 0, 8]);
+  assert.deepEqual(parsePages('2,2,1-3', 9), [1, 0, 2]);
+  for (const bad of ['', ' , ', '0', '10', '1-10', 'two', '1-', '-3', '1-2-3', '1.5']) assert.equal(parsePages(bad, 9), null, bad);
+});
+
+test('highlights on a sideways page follow its lines', () => {
+  // Two lines that run up the screen, side by side
+  const lines = [{ left: 100, right: 112, top: 50, bottom: 300 }, { left: 118, right: 130, top: 50, bottom: 300 }];
+  assert.deepEqual(mergeBoxes(lines), lines);
 });

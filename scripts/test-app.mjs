@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents|types|undo|excerpt ...]
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -709,6 +709,238 @@ const tests = {
     await p.waitFor(`document.querySelector('.count')?.textContent === 'Page 7 of 8'`);
     check('contents: opens where it was left', true, await p.text('.wrap[role=status] span'));
     finish(p, 'contents again');
+  },
+
+  /** Every file type plays or shows, and the ones that can be edited can be saved. */
+  async types() {
+    const folder = `${work}/types`;
+    mkdirSync(folder);
+    for (const f of readdirSync('fixtures/types')) copyFileSync(`fixtures/types/${f}`, `${folder}/${f}`);
+    const v = await open(`${folder}/clip.3gp`);
+    const get = (name, format) => v.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|get_property', { name: '${name}', format: '${format}', windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    const videos = readdirSync(folder).filter((f) => f.startsWith('clip.'));
+    await v.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    await v.press('Repeat');
+    await v.button('Go on to the next video');
+    await sleep(200);
+    check('types: next video by itself can be turned off', (await v.evaluate(`localStorage.getItem('onward')`)) === 'off');
+    await v.press('Playlist');
+    await v.waitFor(`document.querySelectorAll('aside button').length > 0`);
+    check('types: code is not in the playlist', !(await v.text('aside')).includes('code.ts'));
+    await v.key('Escape');
+    for (const [n, name] of videos.entries()) {
+      if (n) await v.key('n');
+      const plays = await v.waitFor(`document.querySelector('header')?.textContent.trim().startsWith('${name} ') && parseInt(document.querySelector('#time').textContent.split(':').pop()) > 0`, 6000).catch(() => false);
+      const facts = async () => [await get('video-params/w', 'int64'), await get('current-tracks/audio/codec', 'string')];
+      let at = null;
+      for (let i = 0; plays && !at && i < 30; i++) at = await facts().catch(() => sleep(100)); // the first frame takes a moment
+      check(`types: ${name} plays`, at?.[0] === 352 && !!at[1], String(at));
+    }
+    await v.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }))`);
+    await v.waitFor(`document.querySelector('header')?.textContent.trim().startsWith('clip.ts') && parseInt(document.querySelector('#time').textContent.split(':').pop()) > 0`);
+    await v.key('9');
+    await sleep(1500);
+    check('types: stays on this video when told to', (await v.text('header')).startsWith('clip.ts') && (await get('eof-reached', 'flag')), await v.text('header'));
+    for (let i = 0; i < 8; i++) await v.key('ArrowUp');
+    await sleep(200);
+    check('types: louder than the file', (await get('volume', 'double')) === 130 && (await v.text('.wrap[role=status] span')) === 'Volume 130%', await get('volume', 'double'));
+    await shot('video-loud');
+    await v.evaluate(`localStorage.removeItem('onward')`);
+    rmSync(`${folder}/clip.wmv`);
+    await v.key('n');
+    check('types: a video deleted elsewhere is explained', await v.waitFor(`document.body.textContent.includes('no longer there')`, 4000).catch(() => false), await v.text('header'));
+    await v.key('b');
+    await v.waitFor(`document.querySelector('header')?.textContent.trim().startsWith('clip.ts')`);
+    check('types: extra volume is not kept', (await v.evaluate(`localStorage.getItem('volume')`)) === '100');
+    finish(v, 'types video');
+
+    const p = await open(`${folder}/photo.avif`);
+    for (const [name, size] of [['photo.avif', 640], ['photo.heic', 640], ['photo.ico', 128], ['photo.jfif', 640], ['photo.jpg', 640], ['photo.tif', 640], ['photo.tiff', 640]]) {
+      const ok = await p.waitFor(`document.querySelector('img.photo')?.alt === '${name}' && document.querySelector('img.photo').naturalWidth`, 5000).catch(() => 0);
+      check(`types: ${name} shows`, ok === size, ok);
+      if (name !== 'photo.tiff') await p.key('ArrowRight');
+    }
+    await p.waitFor(`[...document.querySelectorAll('.strip img')].filter((i) => i.naturalWidth > 0).length >= 7`, 6000).catch(() => {});
+    check('types: filmstrip pictures', (await p.evaluate(`[...document.querySelectorAll('.strip img')].filter((i) => i.naturalWidth > 0).length`)) === 7);
+    await shot('image-types');
+    const edit = (dest) => `{ path: ${JSON.stringify(folder.replaceAll('/', '\\') + '\\')} + name, dest: ${JSON.stringify(folder)} + '/${dest}', edit: { turns: 0, flipped: false, crop: { x: 0, y: 0, w: 640, h: 360 }, size: { w: 320, h: 180 }, matrix: null } }`;
+    for (const name of ['photo.avif', 'photo.heic', 'photo.jfif', 'photo.tif']) {
+      const why = await p.evaluate(`(async (name) => { try { await __TAURI_INTERNALS__.invoke('save_image_copy', ${edit(`copy of ${name}.jpg`)}); return ''; } catch (e) { return String(e); } })('${name}')`);
+      check(`types: a copy of ${name} is saved`, !why && statSync(`${folder}/copy of ${name}.jpg`).size > 1000, why);
+    }
+    const served = (file) => p.evaluate(`fetch('http://picture.localhost/' + encodeURIComponent(${JSON.stringify(resolve(file))})).then((r) => r.status, () => 0)`);
+    const answers = [await served(`${folder}/photo.tif`), await served('fixtures/types/photo.tif'), await served('package.json')];
+    p.errors.length = 0; // refused requests are logged
+    check('types: only opened folders are served', answers.join() === '200,404,404', answers.join());
+    finish(p, 'types image');
+
+    const q = await open(`${folder}/bad.heic`);
+    check('types: a photo Windows cannot decode is explained', (await q.waitFor(`document.querySelector('.broken')?.textContent`)).includes('HEVC Video Extensions'));
+    // The next one to the right goes missing while its neighbour is on screen
+    for (let i = 0; i < 12 && !(await q.text('header')).startsWith('odd.tif'); i++) { await q.key('ArrowRight'); await sleep(200); }
+    check('types: a TIFF Windows cannot decode is explained', (await q.waitFor(`document.querySelector('.broken')?.textContent`)).includes('this kind of TIFF'));
+    await q.key('ArrowRight');
+    await q.waitFor(`document.querySelector('img.photo')?.alt === 'photo.avif' && document.querySelector('img.photo').naturalWidth`);
+    rmSync(`${folder}/photo.heic`);
+    await q.key('ArrowRight');
+    check('types: a photo deleted elsewhere is explained', (await q.waitFor(`document.querySelector('.broken')?.textContent`)).includes('no longer there'), await q.text('header'));
+    await q.key('ArrowRight');
+    await q.waitFor(`document.querySelector('img.photo')?.alt === 'photo.ico'`);
+    await sleep(400);
+    check('types: it leaves the filmstrip', !(await q.evaluate(`!!document.querySelector('.strip [aria-label="photo.heic"]')`)));
+    finish(q, 'types missing');
+  },
+
+  /** Undo, redo and reset in the photo editor. */
+  async undo() {
+    copyFileSync('fixtures/images/IMG_2041.jpg', `${work}/undo me.jpg`);
+    const p = await open(`${work}/undo me.jpg`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
+    await p.key('e');
+    await p.waitFor(`document.querySelector('.crop')`);
+    const state = () => p.evaluate(`[...document.querySelectorAll('.field input, input[type=range]')].map((i) => i.value).join()`);
+    const ctrl = (key) => p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', ctrlKey: true }))`);
+    const start = await state();
+    await p.button('1:1');
+    await sleep(450);
+    const square = await state();
+    const slider = await p.box('input[type=range]');
+    await p.drag([slider.x + slider.w / 2, slider.y + slider.h / 2], [slider.x + slider.w * 0.8, slider.y + slider.h / 2], 12);
+    await sleep(450);
+    const bright = await state();
+    await p.press('Rotate');
+    await p.press('Undo'); // at once, before the turn counts as finished
+    await sleep(100);
+    check('undo: takes back the turn alone', (await state()) === bright && bright !== square, `${square} / ${bright} / ${await state()}`);
+    await ctrl('z');
+    await sleep(100);
+    check('undo: a whole drag is one step', (await state()) === square);
+    await ctrl('z');
+    await sleep(500);
+    check('undo: back to the start', (await state()) === start && (await p.evaluate(`document.querySelector('[aria-label="Undo"]').disabled`)));
+    await ctrl('y');
+    await ctrl('y');
+    await sleep(100);
+    check('undo: redo', (await state()) === bright);
+    await shot('edit-undo');
+    await p.button('Reset');
+    await sleep(100);
+    check('undo: reset', (await state()) === start);
+    await ctrl('z');
+    await sleep(100);
+    check('undo: reset can be undone', (await state()) === bright);
+    await p.button('Reset');
+    await sleep(400);
+    await p.key('Escape');
+    await p.waitFor(`document.querySelector('.strip')`, 1500).then(() => check('undo: nothing to discard after a reset', true), () => check('undo: nothing to discard after a reset', false));
+    finish(p, 'undo');
+  },
+
+  /** Full screen, fitting, saving a few pages, a page as a picture, and where a search starts. */
+  async excerpt() {
+    copyFileSync('fixtures/pdf/Lab 05 report.pdf', `${work}/excerpt.pdf`);
+    const original = readFileSync(`${work}/excerpt.pdf`);
+    const p = await open(`${work}/excerpt.pdf`);
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
+    const press = (key, more = {}) => p.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', ...${JSON.stringify(more)} }))`);
+    const page = () => p.text('.count');
+    const inside = () => p.evaluate(`(() => { const a = document.querySelector('.area').getBoundingClientRect(); return [...document.querySelectorAll('.page')].map((e) => e.getBoundingClientRect()).filter((r) => r.top >= a.top - 1 && r.bottom <= a.bottom + 1).length; })()`);
+
+    const zoom = await p.text('.percent');
+    await press('w');
+    await sleep(200);
+    const width = await p.text('.percent');
+    if (width === zoom) await press('w'); else { await press('w'); }
+    await sleep(500);
+    check('excerpt: the whole page fits', (await inside()) === 1 && parseInt(await p.text('.percent')) < parseInt(width), `${zoom}, ${width}, ${await p.text('.percent')}`);
+    await press('w');
+    await sleep(300);
+
+    for (let i = 0; i < 2; i++) await press('PageDown');
+    await p.waitFor(`document.querySelector('.count').textContent === 'Page 3 of 9'`);
+    const before = [await page(), await p.text('.percent')].join();
+    await press('F11');
+    await sleep(1300);
+    check('excerpt: full screen shows one whole page', (await inside()) === 1 && !(await p.evaluate(`!!document.querySelector('header, .bar') || document.querySelector('nav').offsetWidth > 0`)));
+    await shot('pdf-full');
+    await press('ArrowRight');
+    await sleep(600);
+    check('excerpt: arrow turns the page', (await inside()) === 1 && (await p.evaluate(`[...document.querySelectorAll('.textLayer')].some((t) => t.getBoundingClientRect().top >= 0 && t.textContent.includes('Section 4'))`)));
+    await press('ArrowLeft');
+    await sleep(300);
+    await press('Escape');
+    await p.waitFor(`document.querySelector('.bar')`);
+    await sleep(1200);
+    check('excerpt: back where it was', [await page(), await p.text('.percent')].join() === before, `${before} / ${[await page(), await p.text('.percent')].join()}`);
+
+    await press('S', { ctrlKey: true, shiftKey: true });
+    await p.waitFor(`document.activeElement?.closest('dialog[open]')`);
+    await p.send('Input.insertText', { text: '12' });
+    await sleep(100);
+    check('excerpt: a page that is not there is refused', await p.evaluate(`document.querySelector('dialog[open] .main').disabled`));
+    await p.evaluate(`document.activeElement.select()`);
+    await p.send('Input.insertText', { text: '2-3, 7' });
+    await sleep(100);
+    await shot('pdf-pages');
+    await p.key('Enter');
+    check('excerpt: save dialog', (await win('accept')) === 'accepted');
+    await p.waitFor(`/^(Saved|Could|Pick)/.test(document.querySelector('.wrap[role=status] span')?.textContent ?? '')`, 20000);
+    const made = `${work}/excerpt some pages.pdf`;
+    const doc = existsSync(made) && (await PDFDocument.load(readFileSync(made)));
+    check('excerpt: three pages in a new file', doc && doc.getPageCount() === 3 && readFileSync(`${work}/excerpt.pdf`).equals(original), await p.text('.wrap[role=status] span'));
+    check('excerpt: nothing counts as unsaved', !(await p.text('header')).includes('edited'));
+
+    await sleep(3200);
+    await p.click('.more');
+    await sleep(200);
+    await shot('pdf-menu');
+    await p.button('Save page 3 as a picture...');
+    check('excerpt: picture dialog', (await win('accept')) === 'accepted');
+    await p.waitFor(`/^(Saved|Could|Pick)/.test(document.querySelector('.wrap[role=status] span')?.textContent ?? '')`, 20000);
+    const png = existsSync(`${work}/excerpt page 3.png`) && readFileSync(`${work}/excerpt page 3.png`);
+    check('excerpt: the picture is sharp enough to read', png && png.readUInt32BE(16) > 1500, png && `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
+
+    await press('PageDown');
+    await sleep(300);
+    await press('f', { ctrlKey: true });
+    await p.waitFor(`document.activeElement?.placeholder === 'Search'`);
+    await p.send('Input.insertText', { text: 'section' });
+    await p.waitFor(`document.querySelector('.hit.now')`, 5000);
+    await sleep(400);
+    const first = await p.text('.search output');
+    check('excerpt: search starts on this page', (await page()) === 'Page 4 of 9' && !first.startsWith('1 of'), `${first}, ${await page()}`);
+    await p.key('Enter');
+    await sleep(200);
+    check('excerpt: Enter goes to the very next match', parseInt(await p.text('.search output')) === parseInt(first) + 1, await p.text('.search output'));
+    await p.key('Escape');
+
+    // Two lines of a page that lies on its side must not become one block
+    await p.evaluate(`document.querySelector('nav .list').scrollTop = 0`);
+    await sleep(300);
+    await p.click('[aria-label="Page 1"]');
+    await p.press('Rotate page');
+    await sleep(700);
+    await p.button('Highlight');
+    const [one, two] = await p.evaluate(`(() => { const r = [...document.querySelectorAll('.textLayer')][0].querySelectorAll('span'); return [...r].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 60 && b.width > 4).slice(1, 3).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })); })()`);
+    await p.drag([one.x + one.w / 2, one.y + 3], [two.x + two.w / 2, two.y + 200], 12);
+    await p.waitFor(`document.querySelectorAll('.under path').length > 0`);
+    const strips = await p.evaluate(`[...document.querySelectorAll('.under path')].map((e) => { const b = e.getBoundingClientRect(); return [b.width, b.height, (e.getAttribute('d').match(/M/g) ?? []).length].map(Math.round); })`);
+    await shot('pdf-turned');
+    const [name, box] = await p.evaluate(`(() => { const s = [...document.querySelectorAll('.textLayer')][0].firstElementChild.getBoundingClientRect(), c = document.querySelector('.page canvas').getBoundingClientRect(); return [[s.x - c.x, s.y - c.y], [c.width, c.height]]; })()`);
+    check('excerpt: the first line is at the right edge of a turned page', name[0] > box[0] * 0.8 && name[1] < box[1] * 0.3, [...name, ...box].map(Math.round).join());
+    check('excerpt: highlight on a turned page', strips.length === 2 && strips.every(([w, h]) => h > w * 3), JSON.stringify(strips));
+    await p.drag([two.x + two.w / 2, two.y + 260], [60, two.y + 300], 12);
+    await sleep(300);
+    check('excerpt: a highlight may end outside the page', (await p.evaluate(`document.querySelectorAll('.under path').length`)) > 2);
+    await p.key('Escape');
+
+    await p.click('[aria-label="Page 2"]');
+    await p.press('Rotate page');
+    await p.waitFor(`document.querySelector('.annotationLayer input[type=text]')`);
+    await sleep(700);
+    const field = await p.evaluate(`(() => { const b = document.querySelector('.annotationLayer input[type=text]').getBoundingClientRect(); return [b.width, b.height].map(Math.round); })()`);
+    check('excerpt: form fields turn with the page', field[1] > field[0], field.join('x'));
+    finish(p, 'excerpt');
   },
 
   async locked() {

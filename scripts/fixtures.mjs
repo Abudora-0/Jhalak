@@ -1,13 +1,14 @@
 // Makes the sample files the tests open. Needs ffmpeg on the PATH.
 import { execFile } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const ffmpeg = (...args) => run('ffmpeg', ['-v', 'error', '-y', ...args]);
-const [video, images] = ['fixtures/video', 'fixtures/images'];
+const [video, images, types] = ['fixtures/video', 'fixtures/images', 'fixtures/types'];
 mkdirSync(video, { recursive: true });
 mkdirSync(images, { recursive: true });
+mkdirSync(types, { recursive: true });
 
 writeFileSync(`${video}/subs.srt`, '1\n00:00:00,500 --> 00:00:20,000\nEmbedded subtitle line one\n\n2\n00:00:20,500 --> 00:00:58,000\nEmbedded subtitle line two\n');
 writeFileSync(`${video}/chapters.txt`, ';FFMETADATA1\n' + ['Opening', 'Middle', 'End'].map((t, i) =>
@@ -37,5 +38,27 @@ const hevc = (codec) => ffmpeg(
   '-c:v', ...codec, '-c:a', 'aac', '-c:s', 'srt',
   '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=urd', '-metadata:s:s:0', 'language=eng', `${video}/01 hevc 1080p.mkv`);
 await hevc(['hevc_qsv', '-global_quality', '25']).catch(() => hevc(['libx265', '-preset', 'ultrafast', '-crf', '28']));
+
+// One small file of every other type
+const clip = (out, ...codec) => ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=352x288:r=25:d=4', '-f', 'lavfi', '-i', 'sine=440:d=4', ...codec, `${types}/${out}`);
+const x264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-g', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac'];
+for (const ext of ['m4v', 'ts', 'mts', 'm2ts', '3gp', 'flv']) await clip(`clip.${ext}`, ...x264, ...(ext === 'm4v' ? ['-f', 'mp4'] : []), ...(ext === '3gp' ? ['-ar', '44100'] : []));
+await clip('clip.wmv', '-c:v', 'wmv2', '-c:a', 'wmav2');
+await clip('clip.mpg', '-c:v', 'mpeg2video', '-c:a', 'mp2');
+await clip('clip.mpeg', '-c:v', 'mpeg1video', '-c:a', 'mp2');
+await clip('clip.ogv', '-c:v', 'libtheora', '-c:a', 'libvorbis');
+writeFileSync(`${types}/code.ts`, 'export const answer = 42;\n'.repeat(20));
+const picture = (out, ...args) => ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=640x360', '-frames:v', '1', ...args, `${types}/${out}`);
+await picture('photo.tif', '-pix_fmt', 'rgb24', '-compression_algo', 'lzw');
+await picture('odd.tif', '-pix_fmt', 'yuv420p');
+await picture('photo.avif', '-c:v', 'libaom-av1', '-still-picture', '1', '-cpu-used', '8');
+await picture('photo.ico', '-vf', 'scale=128:72');
+await picture('photo.jpg');
+copyFileSync(`${types}/photo.tif`, `${types}/photo.tiff`);
+copyFileSync(`${types}/photo.jpg`, `${types}/photo.jfif`);
+// The same container as HEIC, with a picture inside that every Windows 11 can decode
+copyFileSync(`${types}/photo.avif`, `${types}/photo.heic`);
+writeFileSync(`${types}/bad.heic`, Buffer.concat([Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic', 'latin1'), Buffer.alloc(400)]));
+
 await import('./sample-pdf.mjs');
 await import('./marked-pdf.mjs');

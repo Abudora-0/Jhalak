@@ -73,32 +73,36 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 - Window size is remembered.
 - Show the file in Explorer, and press <kbd>F1</kbd> for the shortcuts of the open file.
 
-### Video: MKV, MP4, WebM, AVI, MOV
+### Video: MKV, MP4, M4V, WebM, AVI, MOV, WMV, FLV, MPG, MPEG, TS, MTS, M2TS, 3GP, OGV
 
-- Play, pause, seek, chapters, speed and volume
+- Play, pause, seek, chapters and speed
+- Volume up to 130% for quiet videos
 - Subtitles from inside the file or from a separate one
 - Choice of audio track
 - Resumes where you stopped
 - Repeat the whole video or a part of it
 - Subtitle size, and timing for subtitles and sound
-- Playlist of the videos in the folder
+- Playlist of the videos in the folder, which can play one after another or stop after each
 - Screenshot of the current frame
 - Mini player and full screen
 
-### Images: JPG, PNG, GIF, WebP, BMP, SVG
+### Images: JPG, JFIF, PNG, GIF, WebP, AVIF, HEIC, HEIF, TIFF, BMP, ICO, SVG
 
 - Fit, zoom, pan, rotate and flip
 - Filmstrip of the folder and a details panel
 - Slideshow of the folder
 - Copy the picture, or print it
 - Delete to the Recycle Bin, after asking
-- Edit mode: crop (free, 1:1, 4:3, 16:9, 3:2, 9:16), rotate, flip, resize, brightness, contrast, saturation and warmth
+- Edit mode: crop (free, 1:1, 4:3, 16:9, 3:2, 9:16), rotate, flip, resize, brightness, contrast, saturation and warmth, with undo and redo
 
-Editing works on every format in the list except SVG. Scripts inside an SVG never run.
+Editing works on every format in the list except SVG and ICO. Scripts inside an SVG never run.
+
+HEIC, HEIF and TIFF are read by the decoders in Windows. HEIC photos from an iPhone also need the HEVC Video Extensions from the Microsoft Store, and Jhalak says so when they are missing. Of a TIFF with several sheets, the first one is shown.
 
 ### PDF
 
 - Page thumbnails, contents, zoom and search
+- Full screen reading, one page at a time
 - Opens on the page where you stopped
 - Dark pages for reading at night
 - Print, with your marks and form values
@@ -106,6 +110,7 @@ Editing works on every format in the list except SVG. Scripts inside an SVG neve
 - Sign with a drawn signature or an image of one
 - Fill in forms
 - Rotate and remove pages, reorder them by dragging their thumbnails, and merge in other PDF files
+- Save some of the pages as a new PDF, or one page as a picture
 - Open files that have a password, which they keep when saved
 
 Jhalak does not change the text already in a PDF, and it does not cut or convert video.
@@ -159,6 +164,7 @@ Window size, reading position and the point where a video stopped are remembered
 | Image | <kbd>F11</kbd> | Full screen |
 | Image | <kbd>Delete</kbd> | Move to the Recycle Bin, after asking |
 | Image editing | Arrow keys | Move the crop frame, or ten times as far with <kbd>Shift</kbd> |
+| Image editing | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo or redo |
 | Image editing | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save a copy |
 | Image editing | <kbd>Esc</kbd> | Cancel |
 | PDF | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search |
@@ -166,9 +172,12 @@ Window size, reading position and the point where a video stopped are remembered
 | PDF | <kbd>D</kbd> | Dark pages |
 | PDF | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Print |
 | PDF | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
+| PDF | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save pages as a new PDF |
 | PDF | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo or redo |
 | PDF | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | Zoom in or out |
 | PDF | <kbd>Ctrl</kbd>+<kbd>0</kbd> | 100% |
+| PDF | <kbd>W</kbd> | Fit the width, then the whole page |
+| PDF | <kbd>F11</kbd> | Full screen |
 | PDF | <kbd>Space</kbd>, arrow keys | Scroll |
 | PDF | <kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Previous or next page |
 | PDF | <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>Ctrl</kbd>+<kbd>PageDown</kbd> | Previous or next PDF in the folder |
