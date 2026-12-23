@@ -755,9 +755,10 @@ const tests = {
     finish(v, 'types video');
 
     const p = await open(`${folder}/photo.avif`);
+    await p.waitFor(`/ of 9$/.test(document.querySelector('header').textContent.trim())`); // the arrow keys need the list
     for (const [name, size] of [['photo.avif', 640], ['photo.heic', 640], ['photo.ico', 128], ['photo.jfif', 640], ['photo.jpg', 640], ['photo.tif', 640], ['photo.tiff', 640]]) {
       const ok = await p.waitFor(`document.querySelector('img.photo')?.alt === '${name}' && document.querySelector('img.photo').naturalWidth`, 5000).catch(() => 0);
-      check(`types: ${name} shows`, ok === size, ok);
+      check(`types: ${name} shows`, ok === size, ok || (await p.text('header')));
       if (name !== 'photo.tiff') await p.key('ArrowRight');
     }
     await p.waitFor(`[...document.querySelectorAll('.strip img')].filter((i) => i.naturalWidth > 0).length >= 7`, 6000).catch(() => {});
