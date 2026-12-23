@@ -30,8 +30,8 @@
   });
 </script>
 
-<div class="strip" bind:this={strip} bind:clientWidth={width} onscroll={() => (left = strip!.scrollLeft)}
-  onwheel={(e) => { strip!.scrollLeft += e.deltaY; }}>
+<div class="strip" bind:this={strip} bind:clientWidth={width} onscroll={(e) => (left = e.currentTarget.scrollLeft)}
+  onwheel={(e) => { e.currentTarget.scrollLeft += e.deltaY; }}>
   <div class="row" style:width="{paths.length * CELL}px">
     {#each visible as p, i (p)}
       <button style:left="{(first + i) * CELL + 5}px" aria-label={nameOf(p)} aria-current={p === current} title={nameOf(p)} tabindex={p === current ? 0 : -1} onclick={() => onpick(p)}>

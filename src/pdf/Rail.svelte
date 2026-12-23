@@ -88,7 +88,7 @@
     </div>
   {/if}
   {#if contents}<Contents entries={outline} {starts} {current} onpick={oncontents} />{:else}
-  <div class="list" bind:this={list} bind:clientHeight={height} onscroll={() => (scroll = list!.scrollTop)}>
+  <div class="list" bind:this={list} bind:clientHeight={height} onscroll={(e) => (scroll = e.currentTarget.scrollTop)}>
     <div style:height="{TOP + pages.length * STEP}px">
       {#each visible as page, i (page.id)}
         <div role="button" tabindex={first + i === current ? 0 : -1} class={['item', { lifted: drag?.id === page.id }]} style:top="{TOP + (first + i) * STEP}px"

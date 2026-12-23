@@ -668,7 +668,7 @@
   {:else}
     <Rail {pages} {docs} {current} {canEdit} {outline} {starts} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} onremove={removePage} onextract={extract} onpicture={savePicture} oncontents={openEntry} />
     <div class={['wrap', { night }]}>
-      <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={() => (top = area!.scrollTop)} {onwheel}
+      <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={(e) => (top = e.currentTarget.scrollTop)} {onwheel}
         role="presentation">
         <div class="sheet" style:height="{layout.height}px" style:min-width="{layout.width + 40}px">
           {#each near as i (pages[i].id)}

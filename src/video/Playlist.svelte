@@ -26,7 +26,7 @@
 
 <aside class="glass">
   <h2>Up next in this folder</h2>
-  <div class="list" style:height="{Math.min(4, paths.length) * ROW}px" bind:this={list} bind:clientHeight={height} onscroll={() => (top = list!.scrollTop)}>
+  <div class="list" style:height="{Math.min(4, paths.length) * ROW}px" bind:this={list} bind:clientHeight={height} onscroll={(e) => (top = e.currentTarget.scrollTop)}>
     <div style:height="{paths.length * ROW}px">
       {#each visible as p, i (p)}
         {@render row(p, first + i)}
