@@ -19,9 +19,20 @@
 
 <p align="center">
   <a href="https://jhalak-teal.vercel.app">Website</a> ·
-  <a href="https://jhalak-teal.vercel.app/docs">Guide</a> ·
-  <a href="https://github.com/Abudora-0/Jhalak/releases/latest">Download</a> ·
+  <a href="https://jhalak-teal.vercel.app/docs">Docs</a> ·
+  <a href="https://jhalak-teal.vercel.app/download">Download</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
+</p>
+
+<p align="center">
+  <b>English</b> |
+  <a href="translations/README.ur.md">اردو</a> |
+  <a href="translations/README.hi.md">हिन्दी</a> |
+  <a href="translations/README.es.md">Español</a> |
+  <a href="translations/README.zh-CN.md">简体中文</a> |
+  <a href="translations/README.ar.md">العربية</a> |
+  <a href="translations/README.fr.md">Français</a> |
+  <a href="translations/README.pt-BR.md">Português</a>
 </p>
 
 Open a video and Jhalak is a player. Open a photo and it is a photo viewer with a crop tool. Open a PDF and it turns light, with a toolbar for marking up and signing. There is no home screen and there are no tabs to pick from first.
@@ -38,7 +49,7 @@ The name means "glimpse" in Urdu and Hindi.
 
 ## Download
 
-Get the installer from the [latest release](https://github.com/Abudora-0/Jhalak/releases/latest). It runs on Windows 10 and 11.
+[Download the installer](https://jhalak-teal.vercel.app/download). It runs on Windows 10 and 11.
 
 | | |
 | --- | --- |
@@ -98,6 +109,17 @@ Editing works on every format in the list except SVG. Scripts inside an SVG neve
 - Open files that have a password, which they keep when saved
 
 Jhalak does not change the text already in a PDF, and it does not cut or convert video.
+
+## How it works
+
+Jhalak looks at the file you opened and loads only the part it needs:
+
+1. Video goes to libmpv, the engine behind the mpv player. It draws the picture and decodes the sound, and the controls sit on top.
+2. Images are shown by the window itself. Edits are worked out in Rust when you save.
+3. PDF pages are drawn by PDF.js. Your marks, signatures and form values are written into the file by a second library, pdf-lib, when you save.
+4. A saved file is written under a temporary name and renamed once it is complete, so a crash cannot leave half a file.
+
+Window size, reading position and the point where a video stopped are remembered on your PC.
 
 ## Keyboard shortcuts
 
@@ -190,6 +212,10 @@ scripts      helper scripts for building and testing
 tests        unit tests
 site         landing page and guide
 ```
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to send one, and the [code of conduct](CODE_OF_CONDUCT.md) applies to everyone taking part. Please report security problems the way [SECURITY.md](SECURITY.md) describes.
 
 ## License
 
