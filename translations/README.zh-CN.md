@@ -40,6 +40,10 @@ Jhalak 只显示当前文件需要的控件，没有主页，也不需要账号�
 
 ## 工作原理
 
+<p align="center">
+  <img src="../.github/how-it-works.svg" alt="Jhalak: 工作原理">
+</p>
+
 1. Jhalak 根据文件类型只加载需要的部分。
 2. 视频由 mpv 播放，PDF 页面由 PDF.js 绘制。
 3. 只有你选择覆盖时，原文件才会改变。

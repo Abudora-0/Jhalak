@@ -40,6 +40,10 @@ Jhalak n'affiche que les commandes du fichier ouvert. Pas d'écran d'accueil ni 
 
 ## Comment ça marche
 
+<p align="center">
+  <img src="../.github/how-it-works.svg" alt="Jhalak: Comment ça marche">
+</p>
+
 1. Jhalak regarde le type de fichier et ne charge que le nécessaire.
 2. mpv lit la vidéo et PDF.js dessine les pages PDF.
 3. L'original n'est écrasé que si vous le choisissez.

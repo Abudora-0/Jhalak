@@ -117,6 +117,10 @@ Jhalak does not change the text already in a PDF, and it does not cut or convert
 
 ## How it works
 
+<p align="center">
+  <img src=".github/how-it-works.svg" alt="Jhalak opens a video, an image or a PDF with the engine it needs, shows only the controls for that file, and saves through a temporary file.">
+</p>
+
 Jhalak looks at the file you opened and loads only the part it needs:
 
 1. Video goes to libmpv, the engine behind the mpv player. It draws the picture and decodes the sound, and the controls sit on top.
