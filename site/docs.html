@@ -56,7 +56,7 @@
 
     <main id="main" tabindex="-1">
       <h1>Jhalak guide</h1>
-      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. This guide is for version 1.1.0.</p>
+      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. This guide is for version 1.2.0.</p>
 
       <section id="install">
         <h2>Install</h2>
@@ -84,6 +84,7 @@
       <section id="files">
         <h2>Open files</h2>
         <p>Double-click a file, drop it on the window or press <kbd>Ctrl</kbd>+<kbd>O</kbd>. Each file gets a window of its own.</p>
+        <p><kbd>F1</kbd> lists the shortcuts for the open file, and <kbd>Ctrl</kbd>+<kbd>E</kbd> shows the file in Explorer.</p>
         <table>
           <caption>File types</caption>
           <thead><tr><th scope="col">Kind</th><th scope="col">Types</th></tr></thead>
@@ -99,6 +100,9 @@
         <h2>Video</h2>
         <h3>Subtitles and audio</h3>
         <p>A subtitle file with a similar name in the same folder is loaded with the video. To use another one, open the subtitle menu and load an SRT, ASS, SSA, VTT or SUB file. If the video has more than one audio track, you can pick one from the audio menu.</p>
+        <p>If the words or the sound do not match the picture, change the timing in the same menus. The subtitle menu also has a size setting, which stays for the next video. Timing goes back to normal with each video.</p>
+        <h3>Repeat</h3>
+        <p>The repeat menu plays the whole video again and again. To repeat a part, press <kbd>R</kbd> where it starts and again where it ends. A third press turns it off.</p>
         <h3>Playlist and resume</h3>
         <p>The other videos in the folder form the playlist, which opens with <kbd>P</kbd>. A video you left partway opens where you stopped. Jhalak remembers this for the last 200 videos.</p>
         <h3>Screenshots and the mini player</h3>
@@ -108,6 +112,7 @@
       <section id="images">
         <h2>Images</h2>
         <p>The filmstrip along the bottom shows the rest of the folder. Zoom with <kbd>+</kbd> and <kbd>-</kbd>, and drag a picture that is larger than the window. <kbd>I</kbd> opens a panel with details about the file.</p>
+        <p><kbd>F5</kbd> starts a slideshow of the folder with a new picture every four seconds. <kbd>Space</kbd> pauses it and <kbd>Esc</kbd> ends it. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture and <kbd>Ctrl</kbd>+<kbd>P</kbd> prints it.</p>
         <p>Rotating and flipping while you view a picture does not change the file. To keep the change, make it in the editor and save a copy.</p>
         <p>Delete asks first, then moves the file to the Recycle Bin.</p>
       </section>
@@ -124,12 +129,17 @@
 
       <section id="pdf">
         <h2>PDF</h2>
+        <h3>Read</h3>
+        <p>A PDF opens on the page where you stopped. If the file has a table of contents, you can open it beside the page. <kbd>Ctrl</kbd>+<kbd>G</kbd> goes to a page by number, and <kbd>D</kbd> turns the pages dark for reading at night.</p>
         <h3>Mark up and sign</h3>
         <p>The toolbar has tools to highlight, add text, draw and sign. A signature can be drawn or taken from a picture. Press <kbd>Esc</kbd> to put a tool away, and select a mark and press <kbd>Delete</kbd> to remove it.</p>
         <h3>Forms</h3>
         <p>Click a field in the form and type. What you fill in is kept when you save.</p>
         <h3>Pages</h3>
-        <p>Drag the page thumbnails to change their order. You can also rotate pages and merge in other PDF files.</p>
+        <p>Drag the page thumbnails to change their order. You can also rotate and remove pages, and merge in other PDF files.</p>
+        <p>A removed page is taken out of the saved file completely. If the file has a table of contents, entries that led to that page stay but no longer go anywhere.</p>
+        <h3>Print</h3>
+        <p><kbd>Ctrl</kbd>+<kbd>P</kbd> prints the document with your marks and form values. Files whose owner does not allow printing cannot be printed.</p>
         <h3>Saving</h3>
         <p>The first time you save, Jhalak asks whether to save a copy or overwrite the file. A file with a password keeps it.</p>
         <p>Jhalak cannot change the text that is already in a PDF.</p>
@@ -142,6 +152,8 @@
             <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
             <tbody>
               <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open a file</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Show the file in Explorer</td></tr>
+              <tr><td><kbd>F1</kbd></td><td>List the shortcuts</td></tr>
             </tbody>
           </table>
           <table>
@@ -157,6 +169,8 @@
               <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Slower or faster</td></tr>
               <tr><td><kbd>Backspace</kbd></td><td>Normal speed</td></tr>
               <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>One frame back or forward, while paused</td></tr>
+              <tr><td><kbd>R</kbd></td><td>Repeat a part: first press marks the start, second the end, third turns it off</td></tr>
+              <tr><td><kbd>G</kbd> / <kbd>H</kbd></td><td>Subtitles earlier or later</td></tr>
               <tr><td><kbd>C</kbd> / <kbd>A</kbd></td><td>Next subtitle or audio track</td></tr>
               <tr><td><kbd>N</kbd> / <kbd>B</kbd></td><td>Next or previous video in the folder</td></tr>
               <tr><td><kbd>P</kbd></td><td>Playlist</td></tr>
@@ -177,6 +191,9 @@
               <tr><td><kbd>F</kbd></td><td>Flip</td></tr>
               <tr><td><kbd>I</kbd></td><td>Show or hide details</td></tr>
               <tr><td><kbd>E</kbd></td><td>Edit</td></tr>
+              <tr><td><kbd>F5</kbd></td><td>Slideshow. <kbd>Space</kbd> pauses it</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the picture</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Print</td></tr>
               <tr><td><kbd>F11</kbd></td><td>Full screen</td></tr>
               <tr><td><kbd>Delete</kbd></td><td>Move to the Recycle Bin, after asking</td></tr>
             </tbody>
@@ -195,6 +212,9 @@
             <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
             <tbody>
               <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Go to a page</td></tr>
+              <tr><td><kbd>D</kbd></td><td>Dark pages</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Print</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo or redo</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>Zoom in or out</td></tr>
