@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="https://jhalak-teal.vercel.app">Website</a> ·
+  <a href="https://jhalak-teal.vercel.app/docs">Guide</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/releases/latest">Download</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
 </p>
@@ -187,7 +188,7 @@ src          Svelte interface, with a folder each for video, image and pdf
 src-tauri    Rust side: windows, files, image editing
 scripts      helper scripts for building and testing
 tests        unit tests
-site         landing page
+site         landing page and guide
 ```
 
 ## License
