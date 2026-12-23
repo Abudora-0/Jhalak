@@ -4,7 +4,7 @@
   "redirects": [
     {
       "source": "/download",
-      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/v1.2.0/Jhalak_1.2.0_x64-setup.exe",
+      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/v1.3.0/Jhalak_1.3.0_x64-setup.exe",
       "permanent": false
     }
   ],
