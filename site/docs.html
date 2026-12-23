@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jhalak guide: installing, using and shortcuts</title>
+  <meta name="description" content="How to install Jhalak, make it the default app, play video, edit photos, mark up and sign PDF files, and where everything is saved.">
+  <meta name="theme-color" content="#160d2a">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Jhalak guide">
+  <meta property="og:description" content="Installing Jhalak, using it for video, images and PDF, and every keyboard shortcut.">
+  <meta property="og:url" content="https://jhalak-teal.vercel.app/docs">
+  <meta property="og:image" content="https://jhalak-teal.vercel.app/img/preview.jpg">
+  <link rel="canonical" href="https://jhalak-teal.vercel.app/docs">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/gloock-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/readex-pro-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" width="30" height="30" alt="">
+        <span>Jhalak</span>
+      </a>
+      <nav aria-label="Main">
+        <a href="/#controls">Controls</a>
+        <a href="/docs" aria-current="page">Guide</a>
+      </nav>
+      <a class="github" href="https://github.com/Abudora-0/Jhalak">GitHub</a>
+      <a class="button small" href="/#download">Download</a>
+    </div>
+  </header>
+
+  <div class="wrap guide">
+    <nav class="toc" aria-labelledby="toc">
+      <h2 id="toc">On this page</h2>
+      <ul>
+            <li><a href="#install">Install</a></li>
+            <li><a href="#default">Make it the default app</a></li>
+            <li><a href="#files">Open files</a></li>
+            <li><a href="#video">Video</a></li>
+            <li><a href="#images">Images</a></li>
+            <li><a href="#editing">Edit a photo</a></li>
+            <li><a href="#pdf">PDF</a></li>
+            <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+            <li><a href="#saved">Where files are saved</a></li>
+            <li><a href="#privacy">Privacy</a></li>
+            <li><a href="#trouble">If something goes wrong</a></li>
+            <li><a href="#uninstall">Uninstall</a></li>
+      </ul>
+    </nav>
+
+    <main id="main" tabindex="-1">
+      <h1>Jhalak guide</h1>
+      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. This guide is for version 1.1.0.</p>
+
+      <section id="install">
+        <h2>Install</h2>
+        <p>You need 64-bit Windows 10 or 11. Jhalak is installed for your Windows account only, so it does not ask for administrator rights.</p>
+        <ol>
+          <li>Download the file ending in <code>-setup.exe</code> from the <a href="https://github.com/Abudora-0/Jhalak/releases/latest">latest release</a>.</li>
+          <li>Open it. The installer is not code signed, so SmartScreen may say "Windows protected your PC". If the file came from the releases page, choose More info, then Run anyway.</li>
+          <li>Follow the steps. The last page can add a desktop shortcut and open Jhalak.</li>
+        </ol>
+        <p>Jhalak shows its window with Microsoft's WebView2, which most Windows computers already have. If yours does not, the installer downloads it from Microsoft.</p>
+        <p>Jhalak does not look for new versions by itself. To update, download the newer installer and run it over the old version. Your settings stay.</p>
+      </section>
+
+      <section id="default">
+        <h2>Make it the default app</h2>
+        <p>Installing Jhalak does not change which app opens your files. To try it on one file, right-click the file, choose Open with, then Jhalak.</p>
+        <p>To use it every time you double-click:</p>
+        <ol>
+          <li>Open Windows Settings, then Apps, then Default apps.</li>
+          <li>Search for Jhalak and open it.</li>
+          <li>Pick a file type, such as .mp4, and choose Jhalak.</li>
+        </ol>
+      </section>
+
+      <section id="files">
+        <h2>Open files</h2>
+        <p>Double-click a file, drop it on the window or press <kbd>Ctrl</kbd>+<kbd>O</kbd>. Each file gets a window of its own.</p>
+        <table>
+          <caption>File types</caption>
+          <thead><tr><th scope="col">Kind</th><th scope="col">Types</th></tr></thead>
+          <tbody>
+            <tr><td>Video</td><td>MKV, MP4, WebM, AVI, MOV</td></tr>
+            <tr><td>Images</td><td>JPG, PNG, GIF, WebP, BMP, SVG</td></tr>
+            <tr><td>PDF</td><td>PDF, including files with a password</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="video">
+        <h2>Video</h2>
+        <h3>Subtitles and audio</h3>
+        <p>A subtitle file with a similar name in the same folder is loaded with the video. To use another one, open the subtitle menu and load an SRT, ASS, SSA, VTT or SUB file. If the video has more than one audio track, you can pick one from the audio menu.</p>
+        <h3>Playlist and resume</h3>
+        <p>The other videos in the folder form the playlist, which opens with <kbd>P</kbd>. A video you left partway opens where you stopped. Jhalak remembers this for the last 200 videos.</p>
+        <h3>Screenshots and the mini player</h3>
+        <p><kbd>S</kbd> saves the frame on screen as a PNG in your Pictures folder. <kbd>I</kbd> shrinks the video to a small window.</p>
+      </section>
+
+      <section id="images">
+        <h2>Images</h2>
+        <p>The filmstrip along the bottom shows the rest of the folder. Zoom with <kbd>+</kbd> and <kbd>-</kbd>, and drag a picture that is larger than the window. <kbd>I</kbd> opens a panel with details about the file.</p>
+        <p>Rotating and flipping while you view a picture does not change the file. To keep the change, make it in the editor and save a copy.</p>
+        <p>Delete asks first, then moves the file to the Recycle Bin.</p>
+      </section>
+
+      <section id="editing">
+        <h2>Edit a photo</h2>
+        <ol>
+          <li>Press <kbd>E</kbd> or choose Edit.</li>
+          <li>Crop with the frame, freely or in a fixed shape. You can also rotate, flip, resize, and change brightness, contrast, saturation and warmth.</li>
+          <li>Choose Save a copy, or press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
+        </ol>
+        <p>Copies can be saved as JPG, PNG, WebP or BMP. A copy keeps the photo's date, camera and exposure. Its location is left out. SVG files can be viewed but not edited.</p>
+      </section>
+
+      <section id="pdf">
+        <h2>PDF</h2>
+        <h3>Mark up and sign</h3>
+        <p>The toolbar has tools to highlight, add text, draw and sign. A signature can be drawn or taken from a picture. Press <kbd>Esc</kbd> to put a tool away, and select a mark and press <kbd>Delete</kbd> to remove it.</p>
+        <h3>Forms</h3>
+        <p>Click a field in the form and type. What you fill in is kept when you save.</p>
+        <h3>Pages</h3>
+        <p>Drag the page thumbnails to change their order. You can also rotate pages and merge in other PDF files.</p>
+        <h3>Saving</h3>
+        <p>The first time you save, Jhalak asks whether to save a copy or overwrite the file. A file with a password keeps it.</p>
+        <p>Jhalak cannot change the text that is already in a PDF.</p>
+      </section>
+
+      <section id="shortcuts">
+        <h2>Keyboard shortcuts</h2>
+          <table>
+            <caption>Every file</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open a file</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <caption>Video</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+              <tr><td><kbd>Left</kbd> / <kbd>Right</kbd></td><td>Back or forward 5 seconds</td></tr>
+              <tr><td><kbd>J</kbd> / <kbd>L</kbd></td><td>Back or forward 10 seconds</td></tr>
+              <tr><td><kbd>Up</kbd> / <kbd>Down</kbd></td><td>Volume</td></tr>
+              <tr><td><kbd>M</kbd></td><td>Mute</td></tr>
+              <tr><td><kbd>0</kbd> to <kbd>9</kbd></td><td>Jump to that tenth of the video</td></tr>
+              <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Slower or faster</td></tr>
+              <tr><td><kbd>Backspace</kbd></td><td>Normal speed</td></tr>
+              <tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>One frame back or forward, while paused</td></tr>
+              <tr><td><kbd>C</kbd> / <kbd>A</kbd></td><td>Next subtitle or audio track</td></tr>
+              <tr><td><kbd>N</kbd> / <kbd>B</kbd></td><td>Next or previous video in the folder</td></tr>
+              <tr><td><kbd>P</kbd></td><td>Playlist</td></tr>
+              <tr><td><kbd>S</kbd></td><td>Screenshot, saved to Pictures</td></tr>
+              <tr><td><kbd>I</kbd></td><td>Mini player</td></tr>
+              <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <caption>Images</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Left</kbd> / <kbd>Right</kbd></td><td>Previous or next image in the folder</td></tr>
+              <tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Zoom in or out</td></tr>
+              <tr><td><kbd>0</kbd></td><td>Fit to the window</td></tr>
+              <tr><td><kbd>1</kbd></td><td>Actual size</td></tr>
+              <tr><td><kbd>R</kbd></td><td>Rotate</td></tr>
+              <tr><td><kbd>F</kbd></td><td>Flip</td></tr>
+              <tr><td><kbd>I</kbd></td><td>Show or hide details</td></tr>
+              <tr><td><kbd>E</kbd></td><td>Edit</td></tr>
+              <tr><td><kbd>F11</kbd></td><td>Full screen</td></tr>
+              <tr><td><kbd>Delete</kbd></td><td>Move to the Recycle Bin, after asking</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <caption>Photo editing</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td>Arrow keys</td><td>Move the crop frame, or ten times as far with <kbd>Shift</kbd></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save a copy</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Cancel</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <caption>PDF</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo or redo</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>Zoom in or out</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>100%</td></tr>
+              <tr><td><kbd>Space</kbd>, arrow keys</td><td>Scroll</td></tr>
+              <tr><td><kbd>PageUp</kbd> / <kbd>PageDown</kbd></td><td>Previous or next page</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>Ctrl</kbd>+<kbd>PageDown</kbd></td><td>Previous or next PDF in the folder</td></tr>
+              <tr><td><kbd>Delete</kbd></td><td>Remove the selected mark</td></tr>
+              <tr><td><kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Alt</kbd>+<kbd>Down</kbd></td><td>Move the focused page thumbnail</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Put the tool away</td></tr>
+            </tbody>
+          </table>
+      </section>
+
+      <section id="saved">
+        <h2>Where files are saved</h2>
+        <table>
+          <caption>What goes where</caption>
+          <thead><tr><th scope="col">What</th><th scope="col">Where</th></tr></thead>
+          <tbody>
+            <tr><td>Video screenshots</td><td>Your Pictures folder, named after the video with the date and time</td></tr>
+            <tr><td>Edited photos</td><td>Where you choose. Jhalak suggests the photo's folder and adds "edited" to the name.</td></tr>
+            <tr><td>PDF copies</td><td>Where you choose. Jhalak suggests the same folder and adds "copy" to the name.</td></tr>
+            <tr><td>Settings, resume positions and small previews</td><td><code>%LOCALAPPDATA%\dev.jhalak.desktop</code> and <code>%APPDATA%\dev.jhalak.desktop</code></td></tr>
+          </tbody>
+        </table>
+        <p>Jhalak writes a file under a temporary name and renames it once it is complete. Closing a window with unsaved changes brings up a warning.</p>
+      </section>
+
+      <section id="privacy">
+        <h2>Privacy</h2>
+        <p>Jhalak has no accounts and no telemetry, and it opens your files on your own computer. A web link in a PDF opens in your browser, and only after you agree.</p>
+      </section>
+
+      <section id="trouble">
+        <h2>If something goes wrong</h2>
+        <h3>Files still open in another app</h3>
+        <p>Windows keeps your earlier choice until you change it. Follow <a href="#default">Make it the default app</a> for each file type.</p>
+        <h3>A file does not open</h3>
+        <p>Check that its type is in the <a href="#files">list</a>. A damaged file, or one that has the wrong ending in its name, may not open either.</p>
+        <h3>Something else</h3>
+        <p>Please <a href="https://github.com/Abudora-0/Jhalak/issues">report it on GitHub</a> with your Windows version, the kind of file and what you did. Issues are public, so leave out private files.</p>
+      </section>
+
+      <section id="uninstall">
+        <h2>Uninstall</h2>
+        <p>Open Windows Settings, then Apps, then Installed apps, find Jhalak and choose Uninstall. Tick "Delete the application data" if you also want to remove settings and resume positions. Your own files are not touched.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <p>Jhalak means "glimpse" in Urdu and Hindi.</p>
+      <p>
+        <a href="https://github.com/Abudora-0/Jhalak#build-from-source">Build from source</a>
+        <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
+        <a href="https://github.com/Abudora-0/Jhalak/blob/main/LICENSE">MIT license</a>
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
