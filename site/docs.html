@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jhalak guide: installing, using and shortcuts</title>
+  <title>Jhalak docs: installing, using and shortcuts</title>
   <meta name="description" content="How to install Jhalak, make it the default app, play video, edit photos, mark up and sign PDF files, and where everything is saved.">
   <meta name="theme-color" content="#160d2a">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Jhalak guide">
+  <meta property="og:title" content="Jhalak docs">
   <meta property="og:description" content="Installing Jhalak, using it for video, images and PDF, and every keyboard shortcut.">
   <meta property="og:url" content="https://jhalak-teal.vercel.app/docs">
   <meta property="og:image" content="https://jhalak-teal.vercel.app/img/preview.jpg">
@@ -28,10 +28,12 @@
       </a>
       <nav aria-label="Main">
         <a href="/#controls">Controls</a>
-        <a href="/docs" aria-current="page">Guide</a>
+        <a href="/#editing">Photo editing</a>
+        <a href="/#originals">Your originals</a>
+        <a href="/docs" aria-current="page">Docs</a>
       </nav>
       <a class="github" href="https://github.com/Abudora-0/Jhalak">GitHub</a>
-      <a class="button small" href="/#download">Download</a>
+      <a class="button small" href="/download">Download</a>
     </div>
   </header>
 
@@ -55,15 +57,15 @@
     </nav>
 
     <main id="main" tabindex="-1">
-      <h1>Jhalak guide</h1>
-      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. This guide is for version 1.2.0.</p>
+      <h1>Jhalak docs</h1>
+      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. It is written for version 1.2.0.</p>
 
       <section id="install">
         <h2>Install</h2>
         <p>You need 64-bit Windows 10 or 11. Jhalak is installed for your Windows account only, so it does not ask for administrator rights.</p>
         <ol>
-          <li>Download the file ending in <code>-setup.exe</code> from the <a href="https://github.com/Abudora-0/Jhalak/releases/latest">latest release</a>.</li>
-          <li>Open it. The installer is not code signed, so SmartScreen may say "Windows protected your PC". If the file came from the releases page, choose More info, then Run anyway.</li>
+          <li><a href="/download">Download the installer</a>, 35 MB.</li>
+          <li>Open it. The installer is not code signed, so SmartScreen may say "Windows protected your PC". If you downloaded it from this website, choose More info, then Run anyway.</li>
           <li>Follow the steps. The last page can add a desktop shortcut and open Jhalak.</li>
         </ol>
         <p>Jhalak shows its window with Microsoft's WebView2, which most Windows computers already have. If yours does not, the installer downloads it from Microsoft.</p>
@@ -98,6 +100,8 @@
 
       <section id="video">
         <h2>Video</h2>
+        <h3>Play</h3>
+        <p>Click the bar to jump, or use the arrow keys. <kbd>[</kbd> and <kbd>]</kbd> change the speed and <kbd>Backspace</kbd> puts it back to normal. If the video has chapters, you can jump between them.</p>
         <h3>Subtitles and audio</h3>
         <p>A subtitle file with a similar name in the same folder is loaded with the video. To use another one, open the subtitle menu and load an SRT, ASS, SSA, VTT or SUB file. If the video has more than one audio track, you can pick one from the audio menu.</p>
         <p>If the words or the sound do not match the picture, change the timing in the same menus. The subtitle menu also has a size setting, which stays for the next video. Timing goes back to normal with each video.</p>
@@ -267,13 +271,29 @@
   </div>
 
   <footer>
-    <div class="wrap">
-      <p>Jhalak means "glimpse" in Urdu and Hindi.</p>
-      <p>
-        <a href="https://github.com/Abudora-0/Jhalak#build-from-source">Build from source</a>
+    <div class="wrap foot">
+      <div>
+        <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt=""><span>Jhalak</span></a>
+        <p>A light Windows viewer for video, images and PDF. The name means "glimpse" in Urdu and Hindi.</p>
+      </div>
+      <nav aria-label="Jhalak">
+        <h2>Jhalak</h2>
+        <a href="/download">Download</a>
+        <a href="/#controls">Controls</a>
+        <a href="/#editing">Photo editing</a>
+      </nav>
+      <nav aria-label="Help">
+        <h2>Help</h2>
+        <a href="/docs">Docs</a>
+        <a href="/docs#shortcuts">Shortcuts</a>
+        <a href="/docs#trouble">Troubleshooting</a>
+      </nav>
+      <nav aria-label="Project">
+        <h2>Project</h2>
+        <a href="https://github.com/Abudora-0/Jhalak">Source code</a>
         <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
         <a href="https://github.com/Abudora-0/Jhalak/blob/main/LICENSE">MIT license</a>
-      </p>
+      </nav>
     </div>
   </footer>
 </body>

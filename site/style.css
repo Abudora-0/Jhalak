@@ -206,9 +206,12 @@ th { color: var(--muted); font-weight: 400; }
 th:first-child { width: 40%; }
 
 footer { border-top: 1px solid var(--line); font-size: 15px; }
-footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; padding-block: 24px; }
-footer p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; min-height: 44px; color: var(--muted); }
-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.foot { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 32px 40px; padding-block: 52px; }
+.foot p { max-width: 36ch; margin-top: 14px; color: var(--muted); }
+.foot nav { display: grid; align-content: start; justify-items: start; }
+.foot h2 { font: 600 16px/1.35 'Readex Pro', sans-serif; margin-bottom: 6px; }
+.foot nav a { padding: 5px 0; color: var(--muted); text-decoration: none; }
+.foot nav a:hover { color: var(--text); text-decoration: underline; }
 
 @media (max-width: 1000px) {
   .top nav a:not([href="/docs"]) { display: none; }
@@ -225,6 +228,8 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 @media (max-width: 700px) {
+  .foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foot > div { grid-column: 1 / -1; }
   body { font-size: 16px; }
   .wrap { width: calc(100% - 36px); }
   .hero { padding-top: 36px; }
