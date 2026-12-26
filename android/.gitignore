@@ -1,0 +1,16 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.keystore
+*.jks
+
+# Made by build.ps1
+app/src/main/assets/web/
+web/node_modules/
+web/public/pdfjs/
+
+# Made by scripts/fixtures.mjs
+fixtures/
+scripts/node_modules/

@@ -1,0 +1,88 @@
+/* The tokens of the Windows app: dark for browsing and pictures, light for documents */
+:root {
+  color-scheme: dark;
+  --bg: #120a24;
+  --titlebar: #160d2a;
+  --panel: #1f1438;
+  --chip: #2c1f4a;
+  --text: #efeaff;
+  --muted: rgba(239, 234, 255, 0.64);
+  --accent: #7cf0c4;
+  --on-accent: #12251f;
+  --focus: #35cfa6;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: #6b5a94;
+  --glass: rgba(22, 12, 40, 0.82);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  accent-color: var(--accent);
+}
+:root.light {
+  color-scheme: light;
+  --bg: #efedf6;
+  --titlebar: #ffffff;
+  --panel: #ffffff;
+  --chip: #e1ddee;
+  --text: #1b0f31;
+  --muted: rgba(27, 15, 49, 0.62);
+  --accent: #5b3fd1;
+  --on-accent: #ffffff;
+  --focus: #5b3fd1;
+  --line: #d5d1e4;
+  --line-strong: #b9b2d2;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 30%, transparent); border-radius: 2px; }
+
+html, body, #app { height: 100%; margin: 0; }
+#app { display: flex; flex-direction: column; }
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 'Readex Pro Variable', sans-serif;
+  user-select: none;
+}
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: 0.4; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.icon-btn {
+  width: 48px; height: 48px; flex: none; padding: 0; border: 0; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center; background: transparent;
+}
+.icon-btn:active:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.icon-btn.on { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+
+.btn { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line-strong); background: transparent; font-weight: 500; }
+.btn:active { background: color-mix(in srgb, currentColor 10%, transparent); }
+.btn.main { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.btn.danger { border-color: transparent; background: #d8345f; color: #fff; }
+
+input[type='text'], input[type='password'] {
+  appearance: none; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; user-select: text;
+}
+input[type='checkbox'] {
+  appearance: none; width: 18px; height: 18px; margin: 0 6px 0 0; flex: none; border-radius: 5px; vertical-align: -3px;
+  border: 1.5px solid var(--line-strong); background: transparent;
+}
+input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background: var(--accent) center / 14px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l5 5L20 7' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E");
+}
+
+/* The area under the top bar, for every view */
+.stage { flex: 1; min-height: 0; position: relative; }
+/* the gutter is reserved up front, so a page sized to the width never scrolls sideways */
+.scroller { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; touch-action: pan-x pan-y; }
+.notice { padding: 8px 14px; font-size: 13px; background: var(--chip); }
+.waiting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--muted); }
+.waiting h2 { margin: 0; font: 24px/1.25 Gloock, serif; color: var(--text); }
