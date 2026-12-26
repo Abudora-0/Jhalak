@@ -80,6 +80,8 @@ symbol, .controls svg, .file svg, .ratios svg { fill: none; stroke: currentColor
 }
 .button:hover { background: color-mix(in srgb, var(--accent) 86%, var(--text)); }
 .button.small { min-height: 44px; padding: 0 18px; border-radius: 12px; font-size: 15px; }
+.button.ghost { border: 1px solid var(--line); background: transparent; color: var(--text); }
+.button.ghost:hover { background: var(--chip); }
 
 /* Header */
 .top { position: sticky; top: 0; z-index: 20; background: var(--bar); border-bottom: 1px solid var(--line); }
@@ -104,7 +106,7 @@ symbol, .controls svg, .file svg, .ratios svg { fill: none; stroke: currentColor
 p, dd, li { text-wrap: pretty; }
 .lead { margin-top: 20px; color: var(--muted); }
 .get { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-top: 26px; }
-.get span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.get span { flex-basis: 100%; color: var(--muted); font-size: 14px; line-height: 1.45; }
 
 .files { grid-area: files; display: grid; grid-template-columns: auto auto minmax(auto, 1fr); gap: 10px; min-width: 0; border: 0; }
 .files legend { margin-bottom: 10px; font-size: 15px; font-weight: 500; }

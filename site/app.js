@@ -12,7 +12,8 @@ fetch('https://api.github.com/repos/Abudora-0/Jhalak/releases', {
 })
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`GitHub answered ${r.status}`))))
   .then((releases) => {
-    const latest = releases.find((r) => !r.draft && !r.prerelease);
+    // Android releases are tagged android-v*, so only Windows ones count here
+    const latest = releases.find((r) => !r.draft && !r.prerelease && r.tag_name.startsWith('v'));
     if (!latest) return;
     const { tag_name, published_at } = latest;
     const date = new Date(published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
