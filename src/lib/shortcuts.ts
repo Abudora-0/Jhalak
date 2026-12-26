@@ -5,8 +5,11 @@ export type Shortcut = [keys: string[], what: string];
 
 export const everywhere: Shortcut[] = [
   [['Ctrl+O'], 'Open a file'],
+  [['Ctrl+Shift+O'], 'Open a folder of comic pages'],
+  [['Ctrl+L'], 'Library of recent files'],
   [['Ctrl+E'], 'Show the file in Explorer'],
   [['F1'], 'This list'],
+  [['Ctrl+,'], 'Settings, updates and the guide'],
 ];
 
 export const shortcuts: Record<Kind, Shortcut[]> = {
@@ -45,8 +48,11 @@ export const shortcuts: Record<Kind, Shortcut[]> = {
     [['R'], 'Rotate'],
     [['F'], 'Flip'],
     [['E'], 'Edit'],
+    [['C'], 'Read the folder as a comic'],
     [['Ctrl+Z', 'Ctrl+Y'], 'Undo or redo an edit'],
     [['I'], 'Details'],
+    [['T'], 'Photo strip'],
+    [['H'], 'Only the photo, inside the window'],
     [['F5'], 'Slideshow'],
     [['F11'], 'Full screen'],
     [['Ctrl+C'], 'Copy the picture'],
@@ -71,5 +77,28 @@ export const shortcuts: Record<Kind, Shortcut[]> = {
     [['Alt+Up', 'Alt+Down'], 'Move the focused page'],
     [['Ctrl+PageUp', 'Ctrl+PageDown'], 'Previous or next PDF'],
     [['Esc'], 'Put the tool away'],
+  ],
+  document: [
+    [['Ctrl+F'], 'Find'],
+    [['Ctrl++', 'Ctrl+-'], 'Zoom in or out'],
+    [['Ctrl+0'], '100%'],
+    [['W'], 'Wrap long lines'],
+    [['Ctrl+A'], 'Select everything'],
+    [['Ctrl+PageUp', 'Ctrl+PageDown'], 'Previous or next file'],
+  ],
+  comic: [
+    [['Left', 'Right'], 'Previous or next page'],
+    [['Up', 'Down'], 'Scroll a little'],
+    [['Space'], 'Read on (with Shift, go back)'],
+    [['Home', 'End'], 'First or last page'],
+    [['1', '2', '3'], 'Strip, one page, two pages'],
+    [['D'], 'Right to left or left to right'],
+    [['W'], 'Change the fit'],
+    [['+', '-'], 'Zoom in or out'],
+    [['0'], '100%'],
+    [['A'], 'Scroll by itself (strip)'],
+    [['[', ']'], 'Scroll slower or faster'],
+    [['B', 'N'], 'Previous or next chapter'],
+    [['F'], 'Full screen'],
   ],
 };

@@ -36,7 +36,10 @@ Jhalak muestra solo los controles del archivo que abriste. No hay pantalla de in
 - Vídeo: subtítulos, pistas de audio, reanudar donde lo dejaste, minirreproductor.
 - Imágenes: recortar, girar, cambiar tamaño y ajustar colores.
 - PDF: resaltar, firmar, rellenar formularios y combinar archivos.
-- Funciona sin conexión.
+- Cómics y manga: CBZ y carpetas de imágenes, en tira larga, una página o dos.
+- Word, Excel, Markdown y código se abren al momento para leerlos.
+- Biblioteca de lo abierto hace poco y actualización desde la app.
+- Funciona sin conexión; solo se conecta cuando pulsas buscar actualizaciones.
 
 ## Cómo funciona
 

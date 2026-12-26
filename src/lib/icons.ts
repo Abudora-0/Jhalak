@@ -45,6 +45,17 @@ export const icons = {
   back: 'M11 7l-6 5 6 5zM19 7l-6 5 6 5z',
   forward: 'M13 7l6 5-6 5zM5 7l6 5-6 5z',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  gear: 'M10.3 3h3.4l.5 2.4 2.1 1.2 2.3-.8 1.7 3-1.8 1.6v2.4l1.8 1.6-1.7 3-2.3-.8-2.1 1.2-.5 2.4h-3.4l-.5-2.4-2.1-1.2-2.3.8-1.7-3 1.8-1.6v-2.4L3.7 8.8l1.7-3 2.3.8 2.1-1.2zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6',
+  strip: 'M7 3h10v7H7zM7 14h10v7H7z',
+  film: 'M3 4h18v11H3zM3 20h4M10 20h4M17 20h4',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5',
+  external: 'M14 4h6v6M20 4l-9 9M19 14v6H4V5h6',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
+  onePage: 'M7 3h10v18H7z',
+  twoPages: 'M3 5h8v14H3zM13 5h8v14h-8z',
+  book: 'M12 6c-2-2-5-2-8-1v14c3-1 6-1 8 1c2-2 5-2 8-1V5c-3-1-6-1-8 1M12 6v14',
+  folder: 'M3 6h6l2 3h10v10H3z',
   moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z',
 } as const;
 

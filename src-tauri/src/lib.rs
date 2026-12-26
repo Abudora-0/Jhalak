@@ -1,3 +1,5 @@
+mod comics;
+mod docs;
 mod files;
 mod frames;
 mod images;
@@ -5,13 +7,14 @@ mod pdf;
 mod player;
 mod shell;
 mod sizes;
+mod update;
 mod wic;
 mod windows_open;
 
 use files::Kind;
 use std::path::{Path, PathBuf};
 use tauri::http::{Request, Response};
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
 
 fn open_from_args(app: &AppHandle, args: &[String], cwd: &Path) {
@@ -51,10 +54,13 @@ fn picture(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     .expect("valid response")
 }
 
-/// Answers `thumb://<path>` with a small picture of a video or an image.
+/// Answers `thumb://<path>` with a small picture of a file for the lists.
 fn thumb(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = &path_in(&request);
-    let found = match Kind::of(path) {
+    let kind = if path.is_dir() { Some(Kind::Comic) } else { Kind::of_file(path) };
+    let found = match kind {
+        Some(Kind::Comic) => comics::cover(path, 192).map(|jpeg| (jpeg, "image/jpeg")),
+        Some(Kind::Pdf) => shell::thumbnail(path, 192),
         Some(Kind::Image) => shell::thumbnail(path, 192),
         Some(Kind::Video) => shell::thumbnail(path, 192).or_else(|| {
             let cache = app.path().app_cache_dir().ok()?.join("frames");
@@ -92,8 +98,17 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || responder.respond(picture(&app, request)));
         })
+        .register_asynchronous_uri_scheme_protocol("comic", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let path = path_in(&request);
+                responder.respond(comics::page(&app, &path, &request));
+            });
+        })
+        .manage(comics::Shelf::default())
         .manage(windows_open::Windows::default())
         .manage(player::Players::default())
+        .manage(update::Pending::default())
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { .. } => {
                 let _ = sizes::save(window, windows_open::kind_in(window));
@@ -105,6 +120,13 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            comics::open_comic,
+            docs::document_pictures,
+            docs::open_with,
+            docs::read_text,
+            docs::read_word,
+            docs::read_workbook,
+            docs::stamp,
             files::delete_file,
             files::file_exists,
             files::media_seconds,
@@ -116,17 +138,26 @@ pub fn run() {
             pdf::unicode_font,
             pdf::write_file,
             player::start_player,
+            update::check_update,
+            update::install_update,
             windows_open::current_file,
             windows_open::now_showing,
+            windows_open::open_library,
             windows_open::open_files,
             windows_open::show_in_folder,
         ])
         .setup(|app| {
+            comics::clear_unpacked(app.handle());
             let args: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             open_from_args(app.handle(), &args, &cwd);
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("could not start Jhalak");
+        .build(tauri::generate_context!())
+        .expect("could not start Jhalak")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                update::run_pending(app);
+            }
+        });
 }

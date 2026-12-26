@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 
-export type Kind = 'video' | 'image' | 'pdf';
+export type Kind = 'video' | 'image' | 'pdf' | 'comic' | 'document';
 export interface OpenFile { path: string; name: string; kind: Kind }
 export interface Folder { paths: string[]; index: number }
 
@@ -9,6 +9,14 @@ export const extensions: Record<Kind, string[]> = {
   video: ['mkv', 'mp4', 'webm', 'avi', 'mov', 'm4v', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', '3gp', 'ogv'],
   image: ['jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg', 'tif', 'tiff', 'heic', 'heif'],
   pdf: ['pdf'],
+  comic: ['cbz', 'cbr', 'cb7', 'zip'],
+  document: [
+    'docx', 'docm', 'doc', 'xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'csv', 'tsv', 'md', 'markdown', 'txt', 'log',
+    'ini', 'cfg', 'conf', 'env', 'json', 'jsonc', 'xml', 'yml', 'yaml', 'toml', 'html', 'htm', 'css', 'scss', 'less',
+    'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'svelte', 'vue', 'py', 'rs', 'go', 'java', 'kt', 'c', 'h', 'cpp', 'hpp',
+    'cc', 'cs', 'php', 'rb', 'swift', 'dart', 'lua', 'r', 'sh', 'bash', 'ps1', 'psm1', 'bat', 'cmd', 'sql', 'gradle',
+    'properties', 'srt', 'vtt',
+  ],
 };
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('\\') + 1);
@@ -38,10 +46,19 @@ export async function pickFiles(): Promise<string[]> {
   const all = Object.values(extensions).flat();
   const picked = await open({
     multiple: true,
-    filters: [{ name: 'Video, images and PDF', extensions: all }],
+    filters: [{ name: 'Files Jhalak opens', extensions: all }, { name: 'All files', extensions: ['*'] }],
   });
   return picked ?? [];
 }
+
+/** A folder of pictures is read as a comic. */
+export async function pickFolder(): Promise<string[]> {
+  const picked = await open({ directory: true });
+  return picked ? [picked] : [];
+}
+
+/** Brings up the window with the recent files. */
+export const openLibrary = () => invoke<void>('open_library');
 
 export function readableSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

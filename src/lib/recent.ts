@@ -6,6 +6,8 @@ export function recent<T>(key: string) {
     try { return JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { return []; }
   };
   return {
+    all: read,
+    clear: () => localStorage.removeItem(key),
     get: (path: string) => read().find(([p]) => p === path)?.[1],
     /** Null forgets the file. */
     set(path: string, value: T | null) {

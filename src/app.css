@@ -29,6 +29,7 @@
 
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 30%, transparent) transparent; }
 html, body, #app { height: 100%; margin: 0; }
+html { touch-action: pan-x pan-y; }
 #app { display: flex; flex-direction: column; }
 body {
   overflow: hidden;
@@ -51,6 +52,19 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 }
 .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
 .icon-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+/* Settings and the guide */
+dialog.sheet {
+  width: min(520px, calc(100vw - 40px)); max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); color: var(--text); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+}
+dialog.sheet::backdrop { background: rgba(10, 5, 22, 0.6); }
+.sheet .top { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 24px; }
+.sheet h2 { margin: 0; font: 24px/1.25 Gloock, serif; }
+.sheet .action { height: 40px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: transparent; font-weight: 500; }
+.sheet .action:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.sheet .action.main { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.sheet .action.main:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+
 .glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(18px); }
 
 /* Only the sheets made for printing reach the paper */

@@ -36,7 +36,10 @@ Jhalak mostra só os controles do arquivo que você abriu. Não há tela inicial
 - Vídeo: legendas, faixas de áudio, continuar de onde parou, miniplayer.
 - Imagens: cortar, girar, redimensionar e ajustar cores.
 - PDF: destacar, assinar, preencher formulários e juntar arquivos.
-- Funciona offline.
+- Quadrinhos e mangá: CBZ e pastas de imagens, em tira longa, uma página ou duas.
+- Word, Excel, Markdown e código abrem na hora para leitura.
+- Biblioteca dos arquivos recentes e atualização pelo próprio app.
+- Funciona offline; só acessa a internet quando você procura atualizações.
 
 ## Como funciona
 

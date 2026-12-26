@@ -5,7 +5,7 @@
 <h1 align="center">Jhalak</h1>
 
 <p align="center">
-  A lightweight Windows viewer for video, images and PDF.<br>
+  A lightweight Windows viewer for video, images, PDF, comics, documents and code.<br>
   The window shows the controls for the file you opened, and nothing else.
 </p>
 
@@ -51,6 +51,8 @@ The name means "glimpse" in Urdu and Hindi.
 
 [Download the installer](https://jhalak-teal.vercel.app/download). It runs on Windows 10 and 11.
 
+There is also an early [Android app](https://jhalak-teal.vercel.app/android). Its code is in `android/`.
+
 | | |
 | --- | --- |
 | Installer | 35 MB |
@@ -71,6 +73,8 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 - Each file opens in its own window.
 - Go to the previous or next file of the same kind in the folder.
 - Window size is remembered.
+- The window Jhalak starts with is a library of what you opened lately, with the page or time you reached. It can be turned off.
+- A short guide on the first run. The gear in the title bar has Settings, with Check for updates, which downloads and installs a new version for you.
 - Show the file in Explorer, and press <kbd>F1</kbd> for the shortcuts of the open file.
 
 ### Video: MKV, MP4, M4V, WebM, AVI, MOV, WMV, FLV, MPG, MPEG, TS, MTS, M2TS, 3GP, OGV
@@ -90,8 +94,9 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 
 ### Images: JPG, JFIF, PNG, GIF, WebP, AVIF, HEIC, HEIF, TIFF, BMP, ICO, SVG
 
-- Fit, zoom, pan, rotate and flip
-- Filmstrip of the folder and a details panel
+- Fit, zoom with a pinch or the wheel, pan, rotate and flip
+- Photo only: the controls get out of the way and the photo takes the whole window
+- Filmstrip of the folder and a details panel, both of which can be hidden
 - Slideshow of the folder
 - Copy the picture, or print it
 - Delete to the Recycle Bin, after asking
@@ -100,6 +105,24 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 Editing works on every format in the list except SVG and ICO. Scripts inside an SVG never run.
 
 HEIC, HEIF and TIFF are read by the decoders in Windows. HEIC photos from an iPhone also need the HEVC Video Extensions from the Microsoft Store, and Jhalak says so when they are missing. Of a TIFF with several sheets, the first one is shown.
+
+### Comics and manga: CBZ, CBR, CB7, ZIP and folders of pictures
+
+- Manhwa, manhua and webtoons as one long strip, with scrolling by itself at your speed
+- Manga one page or two at a time, right to left or left to right
+- Fit, zoom, space between pages, background colour and dimmed pages
+- Previous and next chapter from the same folder, and it opens where you stopped
+- Any folder of pictures can be read this way. From a picture, press <kbd>C</kbd>
+
+### Word, Excel, Markdown and code
+
+- Word (DOCX), Excel (XLSX, XLS, XLSB, ODS), CSV, Markdown, and text and code files open in a moment, for reading
+- Sheets keep their number formats, merged cells and colours, with tabs for each sheet
+- Code is coloured, with line numbers and line wrap
+- Search, zoom, copy, and **Open with** when you want to edit
+- A file you save in another app is reloaded when you come back
+
+Jhalak does not edit these files. Word pages can differ a little from Word, and the old `.doc` format cannot be shown.
 
 ### PDF
 
@@ -137,7 +160,10 @@ Window size, reading position and the point where a video stopped are remembered
 | Where | Key | What it does |
 | --- | --- | --- |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a file |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Open a folder of comic pages |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Show the file in Explorer |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Library of recent files |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings, updates and the guide |
 | Everywhere | <kbd>F1</kbd> | List the shortcuts |
 | Video | <kbd>Space</kbd> | Play or pause |
 | Video | <kbd>Left</kbd> / <kbd>Right</kbd> | Back or forward 5 seconds |
@@ -165,6 +191,8 @@ Window size, reading position and the point where a video stopped are remembered
 | Image | <kbd>R</kbd> | Rotate |
 | Image | <kbd>F</kbd> | Flip |
 | Image | <kbd>I</kbd> | Show or hide details |
+| Image | <kbd>T</kbd> | Show or hide the photo strip |
+| Image | <kbd>H</kbd> | Only the photo, inside the window |
 | Image | <kbd>E</kbd> | Edit |
 | Image | <kbd>F5</kbd> | Slideshow. <kbd>Space</kbd> pauses it |
 | Image | <kbd>Ctrl</kbd>+<kbd>C</kbd> | Copy the picture |
@@ -192,6 +220,20 @@ Window size, reading position and the point where a video stopped are remembered
 | PDF | <kbd>Delete</kbd> | Remove the selected mark |
 | PDF | <kbd>Alt</kbd>+<kbd>Up</kbd> / <kbd>Alt</kbd>+<kbd>Down</kbd> | Move the focused page thumbnail |
 | PDF | <kbd>Esc</kbd> | Put the tool away |
+| Documents | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search |
+| Documents | <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Zoom in, out or back to 100% |
+| Documents | <kbd>W</kbd> | Wrap long lines |
+| Documents | <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>PageDown</kbd> | Previous or next file |
+| Comic | <kbd>Left</kbd> / <kbd>Right</kbd> | Previous or next page |
+| Comic | <kbd>Space</kbd> | Read on, with <kbd>Shift</kbd> go back |
+| Comic | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Strip, one page, two pages |
+| Comic | <kbd>D</kbd> | Right to left or left to right |
+| Comic | <kbd>W</kbd> | Change the fit |
+| Comic | <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Zoom in, out or back to 100% |
+| Comic | <kbd>A</kbd> | Scroll by itself |
+| Comic | <kbd>[</kbd> / <kbd>]</kbd> | Scroll slower or faster |
+| Comic | <kbd>B</kbd> / <kbd>N</kbd> | Previous or next chapter |
+| Comic | <kbd>F</kbd> | Full screen |
 
 ## Your files
 
@@ -203,7 +245,9 @@ Window size, reading position and the point where a video stopped are remembered
 
 ## Privacy
 
-Jhalak works offline. It has no accounts and no telemetry, and its fonts and libraries are bundled with it.
+Jhalak works offline. It has no accounts and no telemetry, and its fonts and libraries are bundled with it. The one time it goes online is when you press Check for updates: it asks GitHub for the latest release, and downloads it if you choose to update. The download is compared with the SHA-256 GitHub publishes before it is run.
+
+The library is a list kept on your PC. You can remove files from it, empty it or turn it off.
 
 ## Build from source
 
@@ -223,7 +267,7 @@ npm run test:app       # drives the release build in real windows
 ## Project layout
 
 ```
-src          Svelte interface, with a folder each for video, image and pdf
+src          Svelte interface, with a folder each for video, image, pdf, comic and doc
 src-tauri    Rust side: windows, files, image editing
 scripts      helper scripts for building and testing
 tests        unit tests

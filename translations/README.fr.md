@@ -36,7 +36,10 @@ Jhalak n'affiche que les commandes du fichier ouvert. Pas d'écran d'accueil ni 
 - Vidéo : sous-titres, pistes audio, reprise où vous étiez, mini-lecteur.
 - Images : recadrer, tourner, redimensionner, régler les couleurs.
 - PDF : surligner, signer, remplir des formulaires, fusionner des fichiers.
-- Fonctionne hors ligne.
+- BD et mangas : CBZ et dossiers d’images, en longue bande, une page ou deux.
+- Word, Excel, Markdown et le code s’ouvrent tout de suite pour la lecture.
+- Une bibliothèque des fichiers récents et la mise à jour depuis l’application.
+- Fonctionne hors ligne ; la connexion ne sert que si vous cherchez une mise à jour.
 
 ## Comment ça marche
 

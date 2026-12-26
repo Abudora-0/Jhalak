@@ -3,11 +3,13 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { deleteFile, extOf, folderOf, nameOf, nowShowing, pictureUrl, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
+  import { deleteFile, extOf, folderOf, nameOf, nowShowing, openFiles, pictureUrl, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
+  import { recent } from '../lib/recent';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
   import { printSheets } from '../lib/print';
+  import { pinch, zoomFactor } from '../lib/zoom';
   import EditView from './EditView.svelte';
   import Filmstrip from './Filmstrip.svelte';
   import { asShown } from './picture';
@@ -28,6 +30,8 @@
   let problem = $state(''); // why it is broken
   let info = $state<Info | null>(null);
   let details = $state(localStorage.getItem('details') !== 'off');
+  let thumbs = $state(localStorage.getItem('filmstrip') !== 'off');
+  let clean = $state(false); // only the photo, inside the window
   let editing = $state(false);
   let turns = $state(0);
   let flipped = $state(false);
@@ -46,10 +50,11 @@
   const index = $derived(paths.indexOf(path));
   const vector = $derived(extOf(path) === 'svg');
   const sideways = $derived(turns % 2 !== 0);
+  const bare = $derived(full || clean); // the photo gets all the room there is
   const fit = $derived.by(() => {
     if (!size || !stage.w) return 1;
     const [w, h] = sideways ? [size.h, size.w] : [size.w, size.h];
-    const room = full ? Math.min(stage.w / w, stage.h / h) : Math.min((stage.w * 0.92) / w, Math.max(80, stage.h - 152) / h);
+    const room = bare ? Math.min(stage.w / w, stage.h / h) : Math.min((stage.w * 0.92) / w, Math.max(80, stage.h - 152) / h);
     return vector ? room : Math.min(room, 1 / devicePixelRatio);
   });
   const scale = $derived(zoom ?? fit);
@@ -62,6 +67,7 @@
     invoke<Info>('image_info', { path: current }).then((i) => { if (path === current) info = i; }, () => {});
   });
   $effect(() => localStorage.setItem('details', details ? 'on' : 'off'));
+  $effect(() => localStorage.setItem('filmstrip', thumbs ? 'on' : 'off'));
 
   async function refresh() {
     const from = path;
@@ -89,9 +95,20 @@
     ];
     return () => stops.forEach((s) => s.then((stop) => stop()));
   });
+  function toggleClean() {
+    clean = !clean;
+    moved(); // the controls fade out once the mouse rests
+  }
   async function toggleFull() {
     full = !(await win.isFullscreen());
     await win.setFullscreen(full);
+  }
+
+  /** Opens the folder in the comic reader, at this picture. */
+  function readAsComic() {
+    const pages = paths.filter((p) => /\.(jpe?g|jfif|png|webp|gif|bmp|avif)$/i.test(p));
+    recent<{ page: number; at: number }>('comic-page').set(folderOf(path), { page: Math.max(0, pages.indexOf(path)), at: 0 });
+    openFiles([folderOf(path)]);
   }
 
   async function toggleSlideshow() {
@@ -185,14 +202,18 @@
   }
   function onwheel(e: WheelEvent) {
     e.preventDefault();
-    zoomTo(scale * Math.exp(-e.deltaY * 0.0015), ...fromCentre(e));
+    zoomTo(scale * zoomFactor(e), ...fromCentre(e));
   }
   function ondblclick(e: MouseEvent) {
     if (zoom === null) zoomTo(1 / devicePixelRatio, ...fromCentre(e));
     else toFit();
   }
+  function onpinch(factor: number, x: number, y: number, b: DOMRect) {
+    grab = null;
+    zoomTo(scale * factor, x - b.left - b.width / 2, y - b.top - b.height / 2);
+  }
   function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !e.isPrimary) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     grab = { x: e.clientX - pan.x, y: e.clientY - pan.y };
   }
@@ -246,7 +267,8 @@
       '+': () => zoomTo(scale * 1.25), '=': () => zoomTo(scale * 1.25), '-': () => zoomTo(scale / 1.25),
       '0': toFit, '1': () => zoomTo(1 / devicePixelRatio),
       r: rotate, f: flip, i: () => (details = !details), Delete: remove,
-      e: startEdit, F5: toggleSlideshow, F11: toggleFull, Escape: () => { if (full) toggleFull(); },
+      e: startEdit, c: readAsComic, h: toggleClean, t: () => (thumbs = !thumbs), F5: toggleSlideshow, F11: toggleFull,
+      Escape: () => { if (full) toggleFull(); else clean = false; },
     };
     if (slideshow) keys[' '] = () => { slideshow = slideshow === 'on' ? 'paused' : 'on'; toast.show(slideshow === 'on' ? 'Slideshow goes on' : 'Slideshow paused'); };
     const run = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
@@ -255,6 +277,7 @@
   async function startEdit() {
     if (!canEdit) return;
     if (full) await toggleFull();
+    clean = false;
     editing = true;
   }
   // An icon is a set of small pictures, so a crop of one makes little sense
@@ -266,25 +289,31 @@
 {#if editing && size}
   <EditView {path} width={size.w} height={size.h} turns={((turns % 4) + 4) % 4} {flipped} oncancel={() => (editing = false)} onsaved={saved} />
 {:else}
-  {#if !full}<TitleBar name={nameOf(path)} detail={paths.length ? `${index + 1} of ${paths.length}` : ''} />{/if}
+  {#if !full}
+    <div class={['head', { over: clean, gone: clean && still }]}><TitleBar name={nameOf(path)} detail={paths.length ? `${index + 1} of ${paths.length}` : ''} /></div>
+  {/if}
   <div class="middle">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class={['stage', { grab: grab !== null, big: scale > fit, still: full && still }]} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
+    <div class={['stage', { grab: grab !== null, big: scale > fit, still: bare && still }]} {@attach pinch(onpinch)} bind:clientWidth={stage.w} bind:clientHeight={stage.h}
       {onwheel} {ondblclick} {onpointerdown} {onpointermove} onpointerup={() => (grab = null)} onpointercancel={() => (grab = null)}>
       {#if broken}
         <p class="broken">{problem}</p>
       {:else}
         <!-- An img element never runs scripts inside an SVG -->
         <img class="photo" src="{pictureUrl(path)}?v={version}" alt={nameOf(path)} draggable="false"
-          onload={(e) => { const i = e.currentTarget as HTMLImageElement; size = { w: i.naturalWidth || 300, h: i.naturalHeight || 300 }; }}
+          onload={(e) => {
+            const i = e.currentTarget as HTMLImageElement;
+            size = { w: i.naturalWidth || 300, h: i.naturalHeight || 300 };
+            if (size.h > size.w * 3) toast.show('A long strip. Press C to read it in the comic reader.');
+          }}
           onerror={explain}
           style:width="{(size?.w ?? 0) * scale}px" style:height="{(size?.h ?? 0) * scale}px"
-          style:visibility={size ? 'visible' : 'hidden'} style:border-radius={zoom === null && !full ? '10px' : '0'}
+          style:visibility={size ? 'visible' : 'hidden'} style:border-radius={zoom === null && !bare ? '10px' : '0'}
           style:image-rendering={percent >= 300 && !vector ? 'pixelated' : 'auto'}
           style:transform="translate(-50%, -50%) translate({pan.x}px, {pan.y}px) scaleX({flipped ? -1 : 1}) rotate({turns * 90}deg)" />
       {/if}
     </div>
-    {#if !full}<div class="tools glass">
+    {#if !full}<div class={['tools', 'glass', { low: clean, gone: clean && still }]}>
       <button class="edit" disabled={!canEdit} title={vector || extOf(path) === 'ico' ? `${extOf(path).toUpperCase()} files cannot be edited` : 'Edit (E)'} onclick={startEdit}><Icon name="crop" />Edit</button>
       <button class="icon-btn" aria-label="Rotate" title="Rotate (R)" onclick={rotate}><Icon name="rotate" /></button>
       <button class="icon-btn" aria-label="Flip" title="Flip (F)" onclick={flip}><Icon name="flip" /></button>
@@ -292,13 +321,19 @@
       <button class="percent" aria-label="Fit to window" title="Fit to window (0)" onclick={toFit}>{percent}%</button>
       <button class="icon-btn" aria-label="Zoom in" title="Zoom in (+)" onclick={() => zoomTo(scale * 1.25)}><Icon name="plus" /></button>
       <button class={['icon-btn', { on: details }]} aria-label="Photo details" aria-pressed={details} title="Details (I)" onclick={() => (details = !details)}><Icon name="info" /></button>
+      <button class={['icon-btn', { on: thumbs }]} aria-label="Photo strip" aria-pressed={thumbs} title="Photo strip (T)" onclick={() => (thumbs = !thumbs)}><Icon name="film" /></button>
+      <button class={['icon-btn', { on: clean }]} aria-label="Photo only" aria-pressed={clean} title="Photo only, in this window (H)" onclick={toggleClean}><Icon name="expand" /></button>
       <button class="icon-btn" aria-label="Copy" title="Copy (Ctrl+C)" disabled={!size} onclick={copy}><Icon name="copy" /></button>
+      <button class="icon-btn" aria-label="Read as a comic" title="Read the folder as a comic (C)" onclick={readAsComic}><Icon name="book" /></button>
       <button class="icon-btn" aria-label="Slideshow" title="Slideshow (F5)" disabled={paths.length < 2} onclick={toggleSlideshow}><Icon name="slideshow" /></button>
       <button class="icon-btn" aria-label="Delete" title="Delete (Del)" onclick={remove}><Icon name="trash" /></button>
     </div>{/if}
-    {#if details && !full}
+    {#if details && !bare}
       <aside>
-        <h2>Details</h2>
+        <div class="about">
+          <h2>Details</h2>
+          <button class="icon-btn" aria-label="Hide details" title="Hide details (I)" onclick={() => (details = false)}><Icon name="close" size={16} /></button>
+        </div>
         <dl>
           <div><dt>Size</dt><dd>{size ? `${size.w} x ${size.h}` : ''}</dd></div>
           <div><dt>File</dt><dd>{info ? `${readableSize(info.bytes)} ${extOf(path).toUpperCase()}` : ''}</dd></div>
@@ -309,14 +344,18 @@
       </aside>
     {/if}
   </div>
-  {#if !full}<Filmstrip {paths} current={path} {version} onpick={show} />{/if}
+  {#if thumbs && !bare}<Filmstrip {paths} current={path} {version} onpick={show} />{/if}
 {/if}
 <Dialog bind:this={dialog} />
 <Toast bind:this={toast} />
 
 <style>
+  .head.over { position: absolute; inset: 0 0 auto; z-index: 5; }
+  .head, .tools { transition: opacity 0.2s; }
+  /* Faded controls come back under the mouse */
+  .gone:not(:hover, :focus-within) { opacity: 0; }
   .middle { flex: 1; min-height: 0; display: flex; position: relative; container-type: inline-size; }
-  .stage { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+  .stage { flex: 1; min-width: 0; position: relative; overflow: hidden; touch-action: none; }
   .stage.big { cursor: grab; }
   .stage.grab { cursor: grabbing; }
   .photo { position: absolute; left: 50%; top: 50%; max-width: none; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55); }
@@ -324,7 +363,9 @@
   .tools {
     position: absolute; top: 14px; left: calc((100% - var(--side, 0px)) / 2); transform: translateX(-50%);
     display: flex; gap: 4px; align-items: center; padding: 5px; border-radius: 18px; white-space: nowrap;
+    width: max-content; max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center;
   }
+  .tools.low { top: auto; bottom: 16px; }
   .middle:has(aside) { --side: 300px; }
   .edit {
     height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border: 0; border-radius: 12px;
@@ -332,7 +373,8 @@
   }
   .percent { min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: transparent; font-size: 13px; font-variant-numeric: tabular-nums; }
   aside { width: 300px; flex: none; padding: 20px; background: var(--panel); font-size: 13px; overflow-y: auto; }
-  h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+  .about { display: flex; align-items: center; justify-content: space-between; margin: -10px -10px 0 0; }
+  h2 { margin: 0; font-size: 16px; font-weight: 600; }
   dl { margin: 0; }
   dl div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   dt { opacity: 0.75; }

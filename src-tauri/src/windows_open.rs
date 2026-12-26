@@ -1,5 +1,5 @@
 use crate::files::Kind;
-use crate::sizes;
+use crate::{comics, docs, sizes};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -50,13 +50,17 @@ impl Windows {
 }
 
 pub fn describe(path: PathBuf) -> Option<OpenFile> {
-    if !path.is_file() {
-        return None;
-    }
     // Some programs pass forward slashes, which neither the page nor Explorer expects
     let path: PathBuf = path.components().collect();
+    let kind = if path.is_dir() {
+        comics::has_pictures(&path).then_some(Kind::Comic)?
+    } else if path.is_file() {
+        Kind::of_file(&path).or_else(|| docs::looks_like_text(&path).then_some(Kind::Document))?
+    } else {
+        return None;
+    };
     Some(OpenFile {
-        kind: Kind::of_file(&path)?,
+        kind,
         name: path.file_name()?.to_string_lossy().into_owned(),
         path: path.to_string_lossy().into_owned(),
     })
@@ -96,10 +100,12 @@ pub fn open(app: &AppHandle, file: Option<OpenFile>) -> tauri::Result<()> {
 fn build(app: &AppHandle, label: String, file: Option<OpenFile>, page: &str) -> tauri::Result<()> {
     let kind = file.as_ref().map(|f| f.kind);
     let video = file.as_ref().filter(|f| f.kind == Kind::Video).map(|f| f.path.clone());
+    // Office and Markdown pages are light, code is dark
+    let light = file.as_ref().is_some_and(|f| docs::is_paper(Path::new(&f.path)));
     let title = file.as_ref().map_or("Jhalak", |f| &f.name).to_owned();
 
     if let Some(file) = file {
-        if file.kind != Kind::Video {
+        if matches!(file.kind, Kind::Image | Kind::Pdf) {
             app.asset_protocol_scope().allow_file(&file.path)?;
         }
     }
@@ -110,6 +116,8 @@ fn build(app: &AppHandle, label: String, file: Option<OpenFile>, page: &str) -> 
         .inner_size(size.width, size.height)
         .min_inner_size(sizes::MIN.0, sizes::MIN.1)
         .browser_accelerator_keys(false)
+        // Without this the page is not told about a pinch. The page itself never zooms.
+        .zoom_hotkeys_enabled(true)
         .additional_browser_args(ENGINE)
         .maximized(size.maximized)
         .decorations(false)
@@ -124,6 +132,7 @@ fn build(app: &AppHandle, label: String, file: Option<OpenFile>, page: &str) -> 
     let builder = match kind {
         Some(Kind::Video) => builder.transparent(true),
         Some(Kind::Pdf) => builder.background_color(Color(0xef, 0xed, 0xf6, 0xff)),
+        Some(Kind::Document) if light => builder.background_color(Color(0xef, 0xed, 0xf6, 0xff)),
         _ => builder.background_color(Color(0x12, 0x0a, 0x24, 0xff)),
     };
     builder.build()?.set_focus()?;
@@ -139,6 +148,17 @@ pub fn kind_in(window: &Window) -> Option<Kind> {
     let state = window.state::<Windows>();
     let files = state.files.lock().unwrap();
     files.get(window.label()).map(|f| f.kind)
+}
+
+/// Brings up the library: the window that shows it already, or a new one.
+#[tauri::command(async)]
+pub fn open_library(app: AppHandle, state: State<Windows>) -> Result<(), String> {
+    let found = app.webview_windows().into_iter().find(|(label, _)| !state.files.lock().unwrap().contains_key(label));
+    let shown = match found {
+        Some((_, window)) => window.unminimize().and_then(|()| window.set_focus()),
+        None => open(&app, None),
+    };
+    shown.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

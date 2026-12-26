@@ -55,6 +55,8 @@ async function attach(page) {
   await waitFor(`!!window.__TAURI_INTERNALS__ && document.readyState === 'complete' && !!document.querySelector('header, .screen')`);
   // Chromium drops keys and clicks until the window has been painted once
   await waitFor(`performance.getEntriesByType('paint').length > 0`, 2000).catch(() => {});
+  // The guide greets a first run and would take the keys
+  await evaluate(`document.querySelector('dialog.guide')?.close()`);
   const mouse = (type, x, y, extra = {}) =>
     send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
   const click = async (selector) => {

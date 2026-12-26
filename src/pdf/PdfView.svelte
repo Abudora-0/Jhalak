@@ -8,9 +8,11 @@
   import Icon from '../lib/Icon.svelte';
   import type { IconName } from '../lib/icons';
   import { printSheets } from '../lib/print';
+  import { reached } from '../lib/library';
   import { recent } from '../lib/recent';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
+  import { pinch, zoomFactor } from '../lib/zoom';
   import { openPdf, type OpenPdf } from './engine';
   import './layers.css';
   import { reorder, type Mark, type PageRef } from './marks';
@@ -180,7 +182,10 @@
     if (!p || p.source !== 0) return;
     // After an overwrite the file has the new page order
     const page = saveTo === file.path ? current : p.index;
-    const timer = setTimeout(() => places.set(file.path, page || null), 400);
+    const timer = setTimeout(() => {
+      places.set(file.path, page || null);
+      if (pages.length) reached(file.path, page + 1, pages.length);
+    }, 400);
     return () => clearTimeout(timer);
   });
   async function followLink(url: string) {
@@ -627,8 +632,9 @@
   function onwheel(e: WheelEvent) {
     if (!e.ctrlKey) return;
     e.preventDefault();
-    setZoom(zoom * Math.exp(-e.deltaY * 0.0015), e.clientY - area!.getBoundingClientRect().top);
+    setZoom(zoom * zoomFactor(e), e.clientY - area!.getBoundingClientRect().top);
   }
+  const onpinch = (factor: number, _x: number, y: number, box: DOMRect) => setZoom(zoom * factor, y - box.top);
 </script>
 
 <!-- A highlight may end anywhere, also outside the pages -->
@@ -668,7 +674,7 @@
   {:else}
     <Rail {pages} {docs} {current} {canEdit} {outline} {starts} onpick={go} onmove={move} onmerge={merge} onrotate={rotate} onremove={removePage} onextract={extract} onpicture={savePicture} oncontents={openEntry} />
     <div class={['wrap', { night }]}>
-      <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={(e) => (top = e.currentTarget.scrollTop)} {onwheel}
+      <div class={['area', { highlighting: tool === 'highlight' }]} bind:this={area} bind:clientWidth={areaW} bind:clientHeight={areaH} onscroll={(e) => (top = e.currentTarget.scrollTop)} {onwheel} {@attach pinch(onpinch)}
         role="presentation">
         <div class="sheet" style:height="{layout.height}px" style:min-width="{layout.width + 40}px">
           {#each near as i (pages[i].id)}

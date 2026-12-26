@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|gestures|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents|types|undo|excerpt ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [view|documents|comic|library|settings|video|gestures|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents|types|undo|excerpt ...]
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -27,14 +27,7 @@ const win = async (action, ...args) =>
 const shot = (name) => win('shot', '-Out', `${shots}/${name}.png`);
 
 const seen = new Set();
-async function open(file) {
-  const path = resolve(file);
-  if (!app || app.exitCode !== null) {
-    app = spawn(exe, [path], { env });
-    app.stderr.on('data', (d) => console.log('stderr:', String(d).trim()));
-  } else spawn(exe, [path], { env });
-  const p = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
-  seen.add(p.page.id);
+function equip(p) {
   p.press = (label) => p.click(`[aria-label="${label}"]`);
   p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
   p.button = async (label) => {
@@ -45,17 +38,383 @@ async function open(file) {
   p.box = (selector, n = 0) => p.waitFor(`(() => { const e = document.querySelectorAll(${JSON.stringify(selector)})[${n}]; if (!e) return; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   return p;
 }
-async function openEmpty() {
-  spawn(exe, [], { env });
-  const p = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
+async function open(file) {
+  const path = resolve(file);
+  if (!app || app.exitCode !== null) {
+    app = spawn(exe, [path], { env });
+    app.stderr.on('data', (d) => console.log('stderr:', String(d).trim()));
+  } else spawn(exe, [path], { env });
+  const p = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
   seen.add(p.page.id);
-  p.press = (label) => p.click(`[aria-label="${label}"]`);
-  p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
+  return p;
+}
+async function openEmpty() {
+  if (!app || app.exitCode !== null) app = spawn(exe, [], { env });
+  else spawn(exe, [], { env });
+  const p = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
+  seen.add(p.page.id);
   return p;
 }
 const finish = (p, name) => { check(`${name}: no page errors`, p.errors.length === 0, p.errors.join(' | ')); };
 
 const tests = {
+  async comic() {
+    const books = `${work}/comic`;
+    const tar = `${process.env.SystemRoot}\\System32\\tar.exe`;
+    const draw = async (folder, size, count) => {
+      mkdirSync(folder, { recursive: true });
+      await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=1`, '-frames:v', String(count), `${folder}/%02d.png`]);
+    };
+    const pack = (to, from, format = 'zip') => run(tar, [`--format=${format}`, '-cf', to, '-C', from, '.']);
+    for (const folder of ['manga', 'strip', 'other']) mkdirSync(`${books}/${folder}`, { recursive: true });
+    await draw(`${work}/pages`, '800x1200', 6);
+    await draw(`${work}/long`, '800x3200', 8);
+    await draw(`${books}/folder/chapter 1`, '600x900', 3);
+    await draw(`${books}/folder/chapter 2`, '600x900', 3);
+    await pack(`${books}/manga/manga 1.cbz`, `${work}/pages`);
+    copyFileSync(`${books}/manga/manga 1.cbz`, `${books}/manga/manga 2.cbz`);
+    await pack(`${books}/strip/webtoon.cbz`, `${work}/long`);
+    await pack(`${books}/other/seven.cb7`, `${work}/pages`, '7zip');
+    writeFileSync(`${books}/other/broken.cbz`, 'not an archive');
+
+    const drawn = (p, selector) => p.waitFor(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((i) => i.naturalWidth > 0)`);
+    const titled = (p, text) => p.waitFor(`document.querySelector('header')?.textContent.trim() === ${JSON.stringify(text)}`, 5000).then(() => true, () => false);
+    const is = async (p, name, text) => check(name, await titled(p, text), await p.text('header'));
+    const left = (p) => p.evaluate(`[...document.querySelectorAll('.spread img')].map((i) => Math.round(i.getBoundingClientRect().x))`);
+
+    const p = await open(`${books}/manga/manga 1.cbz`);
+    await drawn(p, '.spread img');
+    await p.key('Home');
+    await is(p, 'comic: a book opens page by page', 'manga 1.cbz 1 of 6');
+    await p.key('ArrowLeft');
+    await is(p, 'comic: right to left turns with the left arrow', 'manga 1.cbz 2 of 6');
+    await p.key('ArrowRight');
+    await is(p, 'comic: and back with the right arrow', 'manga 1.cbz 1 of 6');
+    await p.key('3');
+    check('comic: two pages leave the cover alone', (await left(p)).length === 1, String(await left(p)));
+    await p.key('ArrowLeft');
+    await sleep(300);
+    let x = await left(p);
+    check('comic: two pages, the first on the right', x.length === 2 && x[0] > x[1], String(x));
+    await shot('comic-double');
+    await p.key('d');
+    await sleep(200);
+    x = await left(p);
+    check('comic: left to right swaps them', x[0] < x[1], String(x));
+    await p.key('+');
+    check('comic: zoom', (await p.text('.percent')) === '115%', await p.text('.percent'));
+    await p.key('0');
+    await p.key('2');
+    await p.key('Home');
+    const size = await p.evaluate('[innerWidth, innerHeight]');
+    await p.mouse('mousePressed', size[0] * 0.9, size[1] * 0.4);
+    await p.mouse('mouseReleased', size[0] * 0.9, size[1] * 0.4);
+    await is(p, 'comic: a click at the side turns the page', 'manga 1.cbz 2 of 6');
+    await p.key('End');
+    await p.key('ArrowRight');
+    check('comic: the end of a chapter says so', await p.waitFor(`document.querySelector('.end')?.textContent.includes('End of manga 1.cbz')`, 3000).catch(() => false));
+    await p.key('ArrowRight');
+    await is(p, 'comic: going on opens the next chapter', 'manga 2.cbz 1 of 6');
+    await p.key('b');
+    check('comic: back to the chapter before', await p.waitFor(`document.querySelector('header').textContent.trim().startsWith('manga 1.cbz')`, 5000).catch(() => false), await p.text('header'));
+    await p.key('f');
+    await sleep(900);
+    check('comic: full screen', (await p.text('header')) === null);
+    await p.key('f');
+    await sleep(900);
+    await p.click('[aria-label="Reading options"]');
+    await p.button('white');
+    await sleep(200);
+    check('comic: background', await p.evaluate(`!!document.querySelector('.reader.white')`));
+    await shot('comic-options');
+    await p.button('black');
+    await p.key('Escape');
+    finish(p, 'comic');
+
+    const s = await open(`${books}/strip/webtoon.cbz`);
+    await drawn(s, '.slot img');
+    await s.key('1');
+    await s.key('0');
+    await s.key('Home');
+    await is(s, 'comic: a long strip opens as one', 'webtoon.cbz 1 of 8');
+    const loaded = await s.evaluate(`document.querySelectorAll('.slot img').length`);
+    check('comic: only nearby pages are loaded', loaded > 0 && loaded < 5, loaded);
+    const at = () => s.evaluate(`document.querySelector('.scroll').scrollTop`);
+    await s.key(' ');
+    await sleep(700);
+    check('comic: space reads on', (await at()) > 300, await at());
+    const before = await at();
+    await s.key('a');
+    await sleep(1500);
+    await s.key('a');
+    check('comic: scrolls by itself', (await at()) > before + 60, `${before} to ${await at()}`);
+    await s.key('w');
+    await sleep(400);
+    const widths = await s.evaluate(`[document.querySelector('.column').offsetWidth, document.querySelector('.scroll').clientWidth]`);
+    check('comic: full width', Math.abs(widths[0] - widths[1]) <= 1, widths.join(' '));
+    await s.key('w');
+    await s.key('End');
+    await is(s, 'comic: jumps to the last page', 'webtoon.cbz 8 of 8');
+    await s.key('Home');
+    for (let i = 0; i < 3; i++) await s.key('ArrowRight');
+    await is(s, 'comic: page by page in a strip', 'webtoon.cbz 4 of 8');
+    await sleep(900);
+    await shot('comic-strip');
+    finish(s, 'comic strip');
+    await s.press('Close');
+    await sleep(1200);
+    const again = await open(`${books}/strip/webtoon.cbz`);
+    await is(again, 'comic: opens where you stopped', 'webtoon.cbz 4 of 8');
+
+    const f = await open(`${books}/folder/chapter 1`);
+    await drawn(f, '.spread img');
+    await f.key('Home');
+    await is(f, 'comic: a folder of pictures', 'chapter 1 1 of 3');
+    await f.key('n');
+    await is(f, 'comic: the next folder is the next chapter', 'chapter 2 1 of 3');
+    await f.press('Close');
+    await sleep(800);
+
+    const i = await open(`${books}/folder/chapter 1/02.png`);
+    await i.waitFor(`document.querySelector('.photo')?.naturalWidth > 0`);
+    await i.key('c');
+    const c = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
+    seen.add(c.page.id);
+    await is(c, 'comic: from a picture, at that page', 'chapter 1 2 of 3');
+
+    const seven = await open(`${books}/other/seven.cb7`);
+    await drawn(seven, '.spread img');
+    check('comic: a 7z book is unpacked', (await seven.text('header')).endsWith('of 6'), await seven.text('header'));
+    const broken = await open(`${books}/other/broken.cbz`);
+    check('comic: a damaged book is explained', await broken.waitFor(`document.body.textContent.includes('could not open this comic')`, 5000).catch(() => false));
+  },
+
+  async view() {
+    for (const n of [1, 2, 3]) await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=2400x1600', '-frames:v', '1', `${work}/view ${n}.png`]);
+    const p = await open(`${work}/view 1.png`);
+    await p.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0 && document.querySelector('.strip')`);
+    const percent = async () => parseInt(await p.text('.percent'));
+    const [w, h] = await p.evaluate('[innerWidth, innerHeight]');
+    for (const [source, name] of [['mouse', 'touchpad'], ['touch', 'two fingers']]) {
+      await p.key('0');
+      const before = await percent();
+      await p.send('Input.synthesizePinchGesture', { x: Math.round(w / 3), y: Math.round(h / 2), scaleFactor: 2, gestureSourceType: source });
+      await sleep(400);
+      check(`view: ${name} pinch zooms the photo`, (await percent()) > before * 1.4, `${before}% to ${await percent()}%`);
+    }
+    check('view: and never the page', (await p.evaluate('[visualViewport.scale, innerWidth].join()')) === `1,${w}`);
+    await p.key('0');
+    if (!(await p.evaluate(`!!document.querySelector('aside')`))) await p.key('i');
+    await p.press('Hide details');
+    check('view: details can be hidden', !(await p.evaluate(`!!document.querySelector('aside')`)));
+    await p.key('t');
+    check('view: the photo strip can be hidden', !(await p.evaluate(`!!document.querySelector('.strip')`)));
+    await p.key('t');
+    const stage = () => p.box('.stage');
+    const small = await percent();
+    const room = await stage();
+    await p.press('Photo only');
+    await sleep(2600);
+    const all = await stage();
+    check('view: photo only takes the whole window', all.h >= h - 1 && all.w >= w - 1 && all.h > room.h, `${room.w}x${room.h} to ${all.w}x${all.h}`);
+    check('view: the photo grows', (await percent()) > small, `${small}% to ${await percent()}%`);
+    check('view: controls fade while the mouse rests', await p.evaluate(`['.head', '.tools'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '0')`));
+    await shot('view-only');
+    await p.mouse('mouseMoved', w / 2, h / 2, { button: 'none', buttons: 0 });
+    await sleep(400);
+    check('view: and return when it moves', await p.evaluate(`['.head', '.tools'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '1')`));
+    await shot('view-controls');
+    await p.key('Escape');
+    check('view: Esc brings everything back', await p.evaluate(`!!document.querySelector('.strip') && !document.querySelector('.head.over')`));
+    finish(p, 'view');
+  },
+
+  async documents() {
+    const docs = `${work}/documents`;
+    const tar = `${process.env.SystemRoot}\\System32\\tar.exe`;
+    const put = (name, text) => {
+      mkdirSync(resolve(docs, name, '..'), { recursive: true });
+      writeFileSync(`${docs}/${name}`, text);
+    };
+    const xml = (text) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${text}`;
+    const office = async (name, parts) => {
+      for (const [path, text] of Object.entries(parts)) put(`parts-${name}/${path}`, xml(text));
+      await run(tar, ['--format=zip', '-cf', `${docs}/${name}`, '-C', `${docs}/parts-${name}`, ...Object.keys(parts)]);
+      rmSync(`${docs}/parts-${name}`, { recursive: true });
+    };
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const types = (main, kind) => `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/${main}" ContentType="application/vnd.openxmlformats-officedocument.${kind}+xml"/></Types>`;
+    const rels = (list) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([id, type, target, extra = '']) => `<Relationship Id="${id}" Type="${rel}/${type}" Target="${target}" ${extra}/>`).join('')}</Relationships>`;
+
+    const w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="' + rel + '"';
+    const para = (text, props = '', run = '') => `<w:p>${props && `<w:pPr>${props}</w:pPr>`}<w:r>${run && `<w:rPr>${run}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+    const link = (id, text) => `<w:p><w:hyperlink r:id="${id}"><w:r><w:t>${text}</w:t></w:r></w:hyperlink></w:p>`;
+    const cellOf = (text) => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(text)}</w:tc>`;
+    const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="single" w:sz="8" w:color="000000"/>`).join('');
+    await office('report.docx', {
+      '[Content_Types].xml': types('word/document.xml', 'wordprocessingml.document.main'),
+      '_rels/.rels': rels([['rId1', 'officeDocument', 'word/document.xml']]),
+      'word/_rels/document.xml.rels': rels([['rId1', 'styles', 'styles.xml'], ['rId2', 'hyperlink', 'https://example.com/', 'TargetMode="External"'], ['rId3', 'hyperlink', 'javascript:window.pwned=1', 'TargetMode="External"']]),
+      'word/styles.xml': `<w:styles ${w}><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="40"/><w:color w:val="2457B8"/></w:rPr></w:style></w:styles>`,
+      'word/document.xml': `<w:document ${w}><w:body>${para('Quarterly report', '<w:pStyle w:val="Heading1"/>')}${para('A needle in the first page.')}${para('Bold words', '', '<w:b/>')}<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders></w:tblPr><w:tr>${cellOf('Item')}${cellOf('Cost')}</w:tr><w:tr>${cellOf('Paper')}${cellOf('450')}</w:tr></w:tbl>${link('rId2', 'A web link')}${link('rId3', 'A bad link')}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${para('The needle on page two. سلام')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`,
+    });
+
+    const s = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + rel + '"';
+    const str = (ref, text, style = 0) => `<c r="${ref}" t="inlineStr" s="${style}"><is><t>${text}</t></is></c>`;
+    const num = (ref, value, style = 0) => `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
+    const sheetOf = (rows, after = '') => `<worksheet ${s}><sheetData>${rows.map((cells, i) => `<row r="${i + 1}">${cells}</row>`).join('')}</sheetData>${after}</worksheet>`;
+    await office('money.xlsx', {
+      '[Content_Types].xml': types('xl/workbook.xml', 'spreadsheetml.sheet.main'),
+      '_rels/.rels': rels([['rId1', 'officeDocument', 'xl/workbook.xml']]),
+      'xl/_rels/workbook.xml.rels': rels([['rId1', 'worksheet', 'worksheets/sheet1.xml'], ['rId2', 'worksheet', 'worksheets/sheet2.xml'], ['rId3', 'styles', 'styles.xml']]),
+      'xl/workbook.xml': `<workbook ${s}><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/><sheet name="Long" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+      'xl/styles.xml': `<styleSheet ${s}><fonts count="2"><font><sz val="11"/></font><font><b/><sz val="11"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE699"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="9"/><xf numFmtId="4"/><xf numFmtId="14"/><xf numFmtId="0" fontId="1" fillId="2"/></cellXfs></styleSheet>`,
+      'xl/worksheets/sheet1.xml': sheetOf([str('A1', 'Takings', 4), str('A2', 'Share') + num('B2', 0.256, 1), str('A3', 'Total') + num('B3', 1234.5, 2), str('A4', 'Day') + num('B4', 46382, 3)], '<mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells>'),
+      'xl/worksheets/sheet2.xml': sheetOf(Array.from({ length: 1200 }, (_, i) => num(`A${i + 1}`, i + 1))),
+    });
+
+    put('list.csv', 'name;city;amount\nAli;"Lahore; Punjab";1200\nSara;Karachi;80\n');
+    put('sample.py', `# A sample\nimport os\n\ndef greet(name):\n    return f"hello {name}"  # needle\n\n${'print(greet("needle"))\n'.repeat(80)}`);
+    put('app.ts', 'export const answer: number = 42;\n');
+    put('odd.xyz', 'a file of no known type\n');
+    put('data.bin', Buffer.from([1, 0, 2, 0]));
+    await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x200', '-frames:v', '1', `${docs}/pic.png`]);
+    put('notes.md', '# My notes\n\nSome **bold** text with a [file](sample.py).\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nconst x = 1;\n```\n\n![a picture](pic.png)\n\n<script>window.pwned = 1</script><img src="x" onerror="window.pwned = 1">\n\n[bad](javascript:window.pwned=1)\n');
+
+    const has = (p, selector, text = '') => p.waitFor(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((e) => e.textContent.includes(${JSON.stringify(text)}))`, 8000).then(() => true, () => false);
+    const light = (p) => p.evaluate(`document.documentElement.classList.contains('light')`);
+
+    const word = await open(`${docs}/report.docx`);
+    check('documents: Word pages are drawn', await has(word, 'section.docx', 'Quarterly report'));
+    check('documents: with their styles', await word.evaluate(`(() => { const t = [...document.querySelectorAll('section.docx span')].find((e) => e.textContent === 'Quarterly report'); const c = getComputedStyle(t.closest('p')); return getComputedStyle(t).color === 'rgb(36, 87, 184)' || c.color === 'rgb(36, 87, 184)'; })()`));
+    check('documents: tables have borders', await word.evaluate(`getComputedStyle(document.querySelector('section.docx td')).borderTopStyle === 'solid'`));
+    check('documents: only the Word engine is loaded', (await word.evaluate(`performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /pdf|Video|highlight|markdown/i.test(n)).join()`)) === '');
+    await sleep(600);
+    await shot('doc-word');
+    await word.key('f', 2);
+    await word.waitFor(`document.querySelector('.find input')`);
+    await word.send('Input.insertText', { text: 'needle' });
+    check('documents: find counts the matches', await has(word, '.find span', '1 of 2'), await word.text('.find span'));
+    await word.key('Enter');
+    check('documents: and steps through them', await has(word, '.find span', '2 of 2'));
+    await word.key('Escape');
+    await word.evaluate(`[...document.querySelectorAll('section a')].find((a) => a.textContent === 'A bad link').click()`);
+    await word.evaluate(`[...document.querySelectorAll('section a')].find((a) => a.textContent === 'A web link').click()`);
+    check('documents: a web link asks first', await has(word, 'dialog[open]', 'https://example.com/'));
+    await word.key('Escape');
+    check('documents: a script link does nothing', await word.evaluate('window.pwned === undefined'));
+    const width = async () => (await word.box('section.docx')).w;
+    const before = await width();
+    const at = await word.box('.area');
+    await word.send('Input.synthesizePinchGesture', { x: Math.round(at.w / 2), y: Math.round(at.y + at.h / 2), scaleFactor: 1.6, gestureSourceType: 'mouse' });
+    await sleep(400);
+    check('documents: pinch zooms a document', (await width()) > before * 1.2, `${before} to ${await width()}`);
+    finish(word, 'documents Word');
+
+    const excel = await open(`${docs}/money.xlsx`);
+    check('documents: Excel cells', await has(excel, 'td', 'Takings'));
+    const cells = await excel.evaluate(`[...document.querySelectorAll('tbody td')].map((e) => e.textContent).filter(Boolean)`);
+    check('documents: numbers keep their format', ['26%', '1,234.50', '2026-12-26'].every((v) => cells.includes(v)), cells.join(' | '));
+    check('documents: merged, bold and filled', await excel.evaluate(`(() => { const td = document.querySelector('tbody td'); return td.colSpan === 3 && getComputedStyle(td).fontWeight === '700' && getComputedStyle(td).backgroundColor === 'rgb(255, 230, 153)'; })()`));
+    check('documents: read on white', await light(excel));
+    await shot('doc-excel');
+    await excel.button('Long');
+    check('documents: the next sheet', await has(excel, 'td', '300'));
+    await excel.evaluate(`document.querySelector('.area').scrollTop = 1e6`);
+    await sleep(300);
+    await excel.evaluate(`document.querySelector('.area').scrollTop = 1e6`);
+    await sleep(500);
+    check('documents: long sheets fill in while scrolling', (await excel.evaluate(`document.querySelectorAll('tbody tr').length`)) > 600, await excel.evaluate(`document.querySelectorAll('tbody tr').length`));
+    finish(excel, 'documents Excel');
+
+    const csv = await open(`${docs}/list.csv`);
+    check('documents: CSV with semicolons', await has(csv, 'td', 'Lahore; Punjab'));
+    finish(csv, 'documents CSV');
+
+    const code = await open(`${docs}/sample.py`);
+    check('documents: code is coloured', await has(code, '.code .hljs-keyword', 'def'));
+    check('documents: in the dark, with line numbers', !(await light(code)) && (await code.evaluate(`document.querySelector('.numbers').textContent.split('\\n').length`)) === 86, await code.evaluate(`document.querySelector('.numbers')?.textContent.split('\\n').length`));
+    check('documents: the next file is in reach', /of \d+/.test(await code.text('header')), await code.text('header'));
+    await code.key('w');
+    check('documents: W wraps long lines', await code.evaluate(`!!document.querySelector('.source.wrap') && !document.querySelector('.numbers')`));
+    await code.key('w');
+    await sleep(400);
+    await shot('doc-code');
+    put('sample.py', 'print("changed")\n');
+    spawn(exe, [resolve(`${docs}/sample.py`)], { env });
+    check('documents: a save from an editor shows up', await has(code, '.code', 'changed'));
+    finish(code, 'documents code');
+
+    const md = await open(`${docs}/notes.md`);
+    check('documents: Markdown is laid out', await has(md, '.paper h1', 'My notes') && (await md.evaluate(`!!document.querySelector('.paper table') && !!document.querySelector('.paper pre .hljs-keyword')`)));
+    check('documents: with the pictures beside it', await md.waitFor(`document.querySelector('.paper img').naturalWidth === 320`, 5000).catch(() => false));
+    await md.evaluate(`document.querySelectorAll('.paper a').forEach((a) => a.textContent === 'bad' && a.click())`);
+    await sleep(300);
+    check('documents: no script runs from Markdown', await md.evaluate(`window.pwned === undefined && !document.querySelector('.paper script, .paper [onerror]')`));
+    await shot('doc-markdown');
+    await md.evaluate(`[...document.querySelectorAll('.paper a')].find((a) => a.textContent === 'file').click()`);
+    await sleep(600);
+    finish(md, 'documents Markdown');
+
+    const ts = await open(`${docs}/app.ts`);
+    check('documents: TypeScript is code, not video', await has(ts, '.code', 'answer'));
+    const odd = await open(`${docs}/odd.xyz`);
+    check('documents: any text file opens', await has(odd, '.code', 'no known type'));
+    finish(odd, 'documents text');
+  },
+
+  async library() {
+    const books = `${work}/library`;
+    mkdirSync(`${books}/pages`, { recursive: true });
+    await run('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=800x1200:rate=1', '-frames:v', '4', `${books}/pages/%02d.png`]);
+    await run(`${process.env.SystemRoot}\\System32\\tar.exe`, ['--format=zip', '-cf', `${books}/read me.cbz`, '-C', `${books}/pages`, '.']);
+    const book = await open(`${books}/read me.cbz`);
+    await book.waitFor(`document.querySelector('.spread img')?.naturalWidth > 0`);
+    await book.key('Home');
+    await book.key('ArrowLeft');
+    await sleep(900);
+    await book.click('[aria-label="Library"]');
+    const e = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
+    seen.add(e.page.id);
+    const card = `[...document.querySelectorAll('.card')].find((c) => c.textContent.includes('read me.cbz'))`;
+    check('library: lists the book and the page', await e.waitFor(`${card}?.textContent.includes('Page 2 of 4')`, 5000).catch(() => false), await e.evaluate(`${card}?.textContent`));
+    check('library: cover picture', await e.waitFor(`${card}?.querySelector('img')?.naturalWidth > 0`, 8000).catch(() => false));
+    await sleep(1500);
+    await shot('library');
+    await e.click('[aria-label="Remove read me.cbz from the library"]');
+    check('library: a file can be taken off', await e.waitFor(`!(${card})`, 3000).catch(() => false));
+    finish(book, 'library');
+    if (await e.evaluate(`document.querySelectorAll('.card').length > 0`)) {
+      await e.button('Clear list');
+      await e.button('Clear');
+    }
+    check('library: empty again', await e.waitFor(`document.querySelector('.welcome') !== null`, 3000).catch(() => false));
+    finish(e, 'library empty');
+  },
+
+  async settings() {
+    const e = await openEmpty();
+    await e.key(',', 2);
+    check('settings: Ctrl+comma opens them', await e.waitFor(`!!document.querySelector('dialog.settings[open]')`, 3000).catch(() => false));
+    await e.key('Escape');
+    await e.press('Settings');
+    const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+    check('settings: version', await e.waitFor(`document.querySelector('.settings h3').textContent === 'Version ${version}'`, 3000).catch(() => false), await e.text('.settings h3'));
+    await e.button('Check for updates');
+    check('settings: no update when this is the newest', await e.waitFor(`document.querySelector('.settings [role=status]').textContent === 'You have the latest version.'`, 20000).catch(() => false), await e.text('.settings [role=status]'));
+    await shot('settings');
+    await e.button('Show guide');
+    check('settings: shows the guide', await e.waitFor(`!!document.querySelector('dialog.guide[open]') && !document.querySelector('dialog.settings[open]')`, 3000).catch(() => false));
+    await e.key('Escape');
+    await e.evaluate(`localStorage.removeItem('guide'); location.reload()`);
+    check('settings: the guide greets a first run', await e.waitFor(`!!document.querySelector('dialog.guide[open]')`, 8000).catch(() => false));
+    await sleep(400);
+    await shot('guide');
+    await e.button('Got it');
+    check('settings: and closes', await e.evaluate(`!document.querySelector('dialog.guide[open]')`));
+    finish(e, 'settings');
+  },
+
   async video() {
     copyFileSync('fixtures/video/01 hevc 1080p.mkv', `${work}/01 hevc 1080p.mkv`);
     copyFileSync('fixtures/video/02 short.mp4', `${work}/02 short.mp4`);
@@ -449,7 +808,8 @@ const tests = {
     await invoke(again, 'plugin:window|set_size', `{ label: ${label}, value: { Logical: { width: 1280, height: 800 } } }`);
 
     const drop = (q, ...files) => invoke(q, 'plugin:event|emit_to', `{ target: { kind: 'Webview', label: ${label} }, event: 'tauri://drag-drop', payload: { paths: ${JSON.stringify(files.map((f) => resolve(f)))}, position: { x: 100, y: 100 } } }`);
-    await drop(e, 'package.json');
+    writeFileSync(`${work}/unknown.bin`, Buffer.from([1, 0, 2]));
+    await drop(e, `${work}/unknown.bin`);
     await e.waitFor(`document.querySelector('[role=status]')?.textContent.trim()`);
     check('shell: unsupported file explained', true, await e.text('[role=status]'));
     await drop(e, `${work}/appendix.pdf`);
@@ -582,12 +942,13 @@ const tests = {
     await p.key('Escape');
     finish(p, 'daily pdf');
 
-    spawn(exe, [resolve('package.json')], { env });
+    writeFileSync(`${work}/unknown.bin`, Buffer.from([1, 0, 2]));
+    spawn(exe, [resolve(`${work}/unknown.bin`)], { env });
     const e = await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'));
     seen.add(e.page.id);
     e.text = (selector) => e.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
     await e.waitFor(`document.querySelector('.wrap[role=status] span')`, 3000).catch(() => {});
-    check('daily: starting with an unsupported file says so', /package\.json/.test((await status(e)) ?? ''), await status(e));
+    check('daily: starting with an unsupported file says so', /unknown\.bin/.test((await status(e)) ?? ''), await status(e));
     finish(e, 'daily empty');
     const places = (await win('info')).split(/\r?\n/).map((l) => l.match(/(-?\d+,-?\d+) \d+x/)?.[1]).filter(Boolean);
     check('daily: no window hides another', new Set(places).size === places.length, places.join(' ; '));
@@ -1077,12 +1438,20 @@ async function forgetPlaces() {
   app = spawn(exe, [], { env });
   const p = await connect();
   seen.add(p.page.id);
-  await p.evaluate(`localStorage.removeItem('pdf-pages')`);
+  // The tests share the profile of the installed app, so what was there comes back afterwards
+  const mine = await p.evaluate(`['library', 'guide', 'forget', 'comic-view'].map((k) => [k, localStorage.getItem(k)])`);
+  await p.evaluate(`['pdf-pages', 'forget', 'comic-view', 'comic-page'].forEach((k) => localStorage.removeItem(k))`);
   await p.click('[aria-label="Close"]');
   await once(app, 'exit');
+  return mine;
+}
+async function restore(mine) {
+  const p = await openEmpty();
+  await p.evaluate(`${JSON.stringify(mine)}.forEach(([k, v]) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)))`);
+  await sleep(1500); // the profile is written a moment later
 }
 
-await forgetPlaces();
+const mine = await forgetPlaces();
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(tests);
 for (const name of wanted) {
   const started = Date.now();
@@ -1094,6 +1463,7 @@ for (const name of wanted) {
   }
   console.log(`     ${basename(name)} took ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
+await restore(mine).catch((e) => console.log('could not restore the profile:', e.message));
 console.log(failed ? `${failed} failed` : 'all passed');
 app?.kill();
 process.exitCode = failed ? 1 : 0;

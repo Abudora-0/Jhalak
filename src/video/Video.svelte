@@ -8,7 +8,9 @@
   import { fileExists, nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { opened, reached } from '../lib/library';
   import Toast from '../lib/Toast.svelte';
+  import { zoomFactor } from '../lib/zoom';
   import engine from './engine.json';
   import { clock, describe, shift, trackName, type Track } from './format';
   import { dragFor, dragSeconds, third, type Drag } from './gestures';
@@ -202,6 +204,7 @@
     atEnd = false;
     win.setTitle(nameOf(next));
     nowShowing(next);
+    opened(next, 'video');
     // These belong to one video. Size and "repeat this video" stay.
     clearPart();
     if (subDelay) setSubDelay(0);
@@ -233,9 +236,14 @@
     const found = await fileExists(failed);
     if (path === failed) failure = found ? 'This video could not be played. The file may be damaged.' : 'This video is no longer there.';
   }
-  const keepPlace = () => { if (loaded && duration) remember(path, time, duration); };
+  const keepPlace = () => {
+    if (!loaded || !duration) return;
+    remember(path, time, duration);
+    reached(path, time, duration);
+  };
   function ended() {
     remember(path, duration, duration);
+    reached(path, duration, duration);
     if (onward && index >= 0 && index < paths.length - 1) load(paths[index + 1]);
   }
   function step(by: number) {
@@ -389,7 +397,7 @@
     }
   }
   function onwheel(e: WheelEvent) {
-    if (e.ctrlKey) { e.preventDefault(); setZoom(zoom - Math.sign(e.deltaY) * 0.1); } // also a touchpad pinch
+    if (e.ctrlKey) { e.preventDefault(); setZoom(zoom + Math.log2(zoomFactor(e))); } // also a touchpad pinch
     else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) skip(Math.sign(e.deltaX) * 2);
     else turnVolume(-Math.sign(e.deltaY) * 5);
   }

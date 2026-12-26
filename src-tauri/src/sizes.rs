@@ -21,6 +21,8 @@ fn key(kind: Option<Kind>) -> &'static str {
         Some(Kind::Video) => "video",
         Some(Kind::Image) => "image",
         Some(Kind::Pdf) => "pdf",
+        Some(Kind::Comic) => "comic",
+        Some(Kind::Document) => "document",
         None => "empty",
     }
 }
