@@ -1,5 +1,6 @@
-# Builds the page, then the debug APK. The variables only live as long as this process.
-param([switch]$SkipWeb)
+# Builds the page, then the APK: debug, or the unsigned release one that release.ps1 signs.
+# The variables only live as long as this process.
+param([switch]$SkipWeb, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 
 $tools = 'D:\DevTools'
@@ -20,8 +21,9 @@ if (-not $SkipWeb) {
 
 Push-Location $PSScriptRoot
 try {
-    .\gradlew.bat --no-daemon --console=plain assembleDebug
+    .\gradlew.bat --no-daemon --console=plain $(if ($Release) { 'assembleRelease' } else { 'assembleDebug' })
     if ($LASTEXITCODE) { throw 'Gradle failed' }
 } finally { Pop-Location }
 
-Get-Item "$PSScriptRoot\app\build\outputs\apk\debug\app-debug.apk" | Select-Object FullName, Length
+$apk = if ($Release) { 'release\app-release-unsigned.apk' } else { 'debug\app-debug.apk' }
+Get-Item "$PSScriptRoot\app\build\outputs\apk\$apk" | Select-Object FullName, Length

@@ -3,6 +3,8 @@
   const places = new Map<string, number>();
   const before: (string | null)[] = [];
   let lastQuery: string | null = null;
+  const lengths = new Map<string, number>(); // how far each long list was filled in
+  const BATCH = 90;
 </script>
 
 <script lang="ts">
@@ -11,7 +13,9 @@
   import { extOf, readableDate, readableSize } from '../lib/format';
   import Icon from '../lib/Icon.svelte';
   import type { IconName } from '../lib/icons';
+  import { nearEnd, thumb } from '../lib/lazy';
   import Menu from '../lib/Menu.svelte';
+  import Notices from '../lib/Notices.svelte';
   import { clearRecents, hasAccess, list, openPath, openRecent, pick, recents, requestAccess, roots, search, library, thumbUrl, type Doc, type Entry, type Kind, type Recent, type Shelf } from '../lib/native';
   import { progressOf } from '../lib/place';
   import { asGrid, pins, setGrid, setSortOrder, sortOrder, togglePin, type Sort } from '../lib/prefs';
@@ -40,7 +44,9 @@
   let sort = $state(sortOrder());
   let grid = $state(asGrid());
   let menu = $state(false);
+  let notices = $state(false);
   let box = $state<HTMLElement>();
+  let length = $state(lengths.get(folder ?? '') ?? BATCH);
 
   // A library shelf is browsed like a folder, under the name "library:<shelf>"
   const shelfOf = (to: string | null) => shelves.find(([id]) => to === `library:${id}`);
@@ -64,6 +70,13 @@
   // A folder of nothing but pictures may well be a chapter
   const readable = $derived(!shelf && !folders.length && files.length > 1 && files.every((e) => e.kind === 'image'));
 
+  const longest = $derived(Math.max(media.length, comics.length, others.length));
+
+  function fill() {
+    length += BATCH;
+    lengths.set(folder ?? '', length);
+  }
+
   const resumable = $derived(recent.find((r) => { const p = progressOf(r.key); return p > 0 && p < 0.98; }));
 
   export function refresh() {
@@ -86,15 +99,27 @@
     }
     // A shelf is already all here
     if (shelfOf(folder)) {
-      found = entries?.filter((e) => e.name.toLowerCase().includes(text.toLowerCase())).slice(0, 200) ?? [];
+      found = searchShelf(entries ?? [], text.toLowerCase());
       return;
     }
     const wait = setTimeout(() => (found = search(text, within)), 200);
     return () => clearTimeout(wait);
   });
 
+  /** The shelf's files by name, after any folder of theirs with such a name. */
+  function searchShelf(all: Entry[], text: string): Entry[] {
+    const has = (name: string) => name.toLowerCase().includes(text);
+    const parents = new Set(all.map((e) => e.path.slice(0, e.path.lastIndexOf('/'))));
+    const dirs = [...parents]
+      .filter((path) => !storage.some((r) => r.path === path))
+      .map((path): Entry => ({ name: path.slice(path.lastIndexOf('/') + 1), path, dir: true, size: 0, modified: 0, kind: 'folder' }))
+      .filter((e) => has(e.name));
+    return [...dirs, ...all.filter((e) => has(e.name)).slice(0, 200)];
+  }
+
   function show(to: string | null) {
     folder = to;
+    length = lengths.get(to ?? '') ?? BATCH;
     refresh();
     requestAnimationFrame(() => box && (box.scrollTop = places.get(folder ?? '') ?? 0));
   }
@@ -103,6 +128,7 @@
     if (box) places.set(folder ?? '', box.scrollTop);
     before.push(folder);
     places.delete(to);
+    lengths.delete(to);
     query = null;
     show(to);
   }
@@ -172,7 +198,7 @@
 <header>
   {#if query !== null}
     <button class="icon-btn" aria-label="Close search" onclick={up}><Icon name="back" /></button>
-    <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="Search by name" placeholder={folder === null ? 'Search all files' : shelf ? `Search ${title.toLowerCase()}` : 'Search this folder'} bind:value={query} {@attach (input) => input.focus()} />
+    <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="Search by name" placeholder={folder === null ? 'Search files and folders' : shelf ? `Search ${title.toLowerCase()}` : 'Search this folder'} bind:value={query} {@attach (input) => input.focus()} />
   {:else}
     {#if folder === null}
       <img src="logo.svg" alt="" width="30" height="30" />
@@ -199,7 +225,7 @@
     {#each found ?? [] as e (e.path)}
       {@render row(e.name, e.dir ? null : entryMark(e), where(e.path), () => openEntry(e))}
     {:else}
-      <p class="empty">{found ? 'Nothing has that in its name.' : 'Type part of a file name.'}</p>
+      <p class="empty">{found ? 'Nothing has that in its name.' : 'Type part of a file or folder name.'}</p>
     {/each}
   {:else if folder === null}
     {#if !access}
@@ -266,6 +292,8 @@
         {@render row(r.name, null, '', () => go(r.path))}
       {/each}
     {/if}
+
+    <button class="about" onclick={() => (notices = true)}>Open source licences</button>
   {:else if !access}
     <p class="empty">Access to files was turned off.</p>
   {:else if entries === null}
@@ -277,7 +305,7 @@
     {#if readable}
       <button class="btn as-comic" onclick={() => open(openPath(folder!))}><Icon name="book" size={18} /> Read these pictures as a comic</button>
     {/if}
-    {#each others as e (e.path)}
+    {#each others.slice(0, length) as e (e.path)}
       {@render row(e.name, entryMark(e), [shelf ? where(e.path) : readableSize(e.size), readableDate(e.modified), read(e.path)].filter(Boolean).join(' · '), () => open(openPath(e.path)))}
     {/each}
     {#if comics.length}
@@ -285,12 +313,12 @@
         <div class="head"><h2>Comics</h2></div>
       {/if}
       <div class="grid covers">
-        {#each comics as e (e.path)}
+        {#each comics.slice(0, length) as e (e.path)}
           {const part = $derived(progressOf(e.path))}
           <button class="cover" onclick={() => open(openPath(e.path))}>
             <span class="tile">
               <span class="mark" data-kind="comic">{extOf(e.name)}</span>
-              <img src={thumbUrl(e.path, e.modified)} alt="" loading="lazy" onerror={remove} />
+              <img alt="" onerror={remove} {@attach thumb(thumbUrl(e.path, e.modified))} />
               {#if part}<span class="bar"><span style:width="{part * 100}%"></span></span>{/if}
             </span>
             <span class="name" dir="auto">{coverName(e.name)}</span>
@@ -303,14 +331,17 @@
         <div class="head"><h2>Pictures and videos</h2></div>
       {/if}
       <div class="grid">
-        {#each media as e (e.path)}
+        {#each media.slice(0, length) as e (e.path)}
           <button class="tile" aria-label={e.name} onclick={() => open(openPath(e.path))}>
             <span class="mark" data-kind={e.kind}>{extOf(e.name)}</span>
-            <img src={thumbUrl(e.path, e.modified)} alt="" loading="lazy" onerror={remove} />
+            <img alt="" onerror={remove} {@attach thumb(thumbUrl(e.path, e.modified))} />
             {#if e.kind === 'video'}<span class="play"></span>{/if}
           </button>
         {/each}
       </div>
+    {/if}
+    {#if longest > length}
+      {#key length}<div class="end" {@attach nearEnd(fill)}></div>{/key}
     {/if}
     {#if !entries.length}
       <p class="empty">{shelf ? `No ${title.toLowerCase()} on this phone yet.` : 'This folder is empty.'}</p>
@@ -331,12 +362,16 @@
   </Menu>
 {/if}
 
+{#if notices}
+  <Notices onclose={() => (notices = false)} />
+{/if}
+
 {#snippet row(name: string, mark: Mark | null, detail: string, act: () => void, hold?: () => void)}
   <button class="row" onclick={act} oncontextmenu={(e) => { e.preventDefault(); hold?.(); }}>
     {#if mark}
       <span class="mark" data-kind={mark.kind}>
         {mark.label}
-        {#if mark.thumb}<img src={mark.thumb} alt="" loading="lazy" onerror={remove} />{/if}
+        {#if mark.thumb}<img alt="" onerror={remove} {@attach thumb(mark.thumb)} />{/if}
       </span>
     {:else}
       <span class="mark folder"><Icon name="folder" /></span>
@@ -368,6 +403,8 @@
   .name { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-align: left; }
   small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .more { color: var(--muted); }
+  .end { height: 1px; }
+  .about { display: block; min-height: 44px; margin: 20px auto 0; padding: 0 12px; border: 0; background: transparent; font-size: 12px; color: var(--muted); }
   .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 
   .mark {

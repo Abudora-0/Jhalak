@@ -10,11 +10,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.text.Collator
 
 /** The folder browser and safe writing. */
 object Storage {
     private const val MOST_FOUND = 200
+    private const val MOST_FOLDERS = 50
     private const val MOST_SHELVED = 3000
 
     private val shelves = mapOf(
@@ -44,35 +47,62 @@ object Storage {
     /** Folders, then files, hidden ones left out. Null when the folder cannot be read. */
     fun list(folder: File): JSONArray? {
         val files = folder.listFiles() ?: return null
-        val order = Comparator<File> { a, b -> naturally(a.name, b.name) }
-        val entries = JSONArray()
-        files.filter { !it.name.startsWith(".") }
-            .sortedWith(compareBy<File> { !it.isDirectory }.then(order))
-            .forEach { entries.put(entry(it)) }
-        return entries
+        // Each file is read once: phone storage answers slowly, and a camera folder holds thousands
+        val entries = files.filter { !it.name.startsWith(".") }
+            .mapNotNull { file -> attributes(file)?.let { file to it } }
+            .sortedWith { (a, x), (b, y) ->
+                if (x.isDirectory != y.isDirectory) { if (x.isDirectory) -1 else 1 } else naturally(a.name, b.name)
+            }
+        return JSONArray(entries.map { (file, info) -> entry(file, info.isDirectory, info.size(), info.lastModifiedTime().toMillis()) })
     }
 
-    private fun entry(file: File): JSONObject {
-        val dir = file.isDirectory
-        return JSONObject()
+    private fun attributes(file: File): BasicFileAttributes? =
+        runCatching { Files.readAttributes(file.toPath(), BasicFileAttributes::class.java) }.getOrNull()
+
+    private fun entry(file: File, dir: Boolean, size: Long, modified: Long): JSONObject =
+        JSONObject()
             .put("name", file.name)
             .put("path", file.path)
             .put("dir", dir)
-            .put("size", if (dir) 0 else file.length())
-            .put("modified", file.lastModified())
+            .put("size", if (dir) 0 else size)
+            .put("modified", modified)
             .put("kind", if (dir) "folder" else Kind.of(file.name).id)
-    }
 
-    /** Names holding [text], in [folder] and below or anywhere, newest first. Asks Android's file index. */
+    /** Folders, then files, with [text] in the name, in [folder] and below or anywhere. Asks Android's file index. */
     fun search(context: Context, text: String, folder: String?): JSONArray {
+        val tops = roots(context).let { all -> List(all.length()) { all.getJSONObject(it).getString("path") } }
+        val top = folder ?: ""
+        val folders = LinkedHashSet<String>()
+        val files = mutableListOf<JSONObject>()
+
         fun literal(value: String) = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        var where = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'"
+        var where = "${MediaStore.MediaColumns.DATA} LIKE ? ESCAPE '\\'"
         val values = mutableListOf("%${literal(text)}%")
         if (folder != null) {
             where += " AND ${MediaStore.MediaColumns.DATA} LIKE ? ESCAPE '\\'"
             values.add("${literal(folder)}/%")
         }
-        return query(context, where, values, MOST_FOUND)
+
+        // A folder is found through anything in it, so the whole path is matched and then each part of it
+        rows(context, where, values) { row ->
+            if (row.file.path.contains("/.")) return@rows true
+            val below = tops.plus(top).filter { row.file.path.startsWith("$it/") }.maxOfOrNull { it.length } ?: return@rows true
+            var parent = row.file.parentFile
+            while (parent != null && parent.path.length > below) {
+                if (parent.name.contains(text, ignoreCase = true)) folders.add(parent.path)
+                parent = parent.parentFile
+            }
+            if (row.file.name.contains(text, ignoreCase = true)) {
+                if (row.mime == null && row.file.isDirectory) folders.add(row.file.path)
+                else if (files.size < MOST_FOUND && row.file.isFile) files.add(row.entry())
+            }
+            files.size < MOST_FOUND || folders.size < MOST_FOLDERS
+        }
+
+        val found = folders.map(::File).filter { it.isDirectory }.take(MOST_FOLDERS)
+            .sortedWith { a, b -> naturally(a.name, b.name) }
+            .map { entry(it, true, 0, it.lastModified()) }
+        return JSONArray(found + files)
     }
 
     /** Every file of one sort on the phone, newest first, for the library. */
@@ -80,24 +110,41 @@ object Storage {
         val extensions = shelves[shelf].orEmpty().flatMap(Kind::extensionsOf)
         if (extensions.isEmpty()) return JSONArray()
         val where = extensions.joinToString(" OR ", "(", ")") { "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" }
-        return query(context, where, extensions.map { "%.$it" }, MOST_SHELVED)
+        val found = JSONArray()
+        // The index already knows sizes and dates, so thousands of files are listed without reading any
+        rows(context, where, extensions.map { "%.$it" }) { row ->
+            // Only a folder is without a type
+            val folder = row.mime == null && row.file.isDirectory
+            if (!folder && !row.file.path.contains("/.")) found.put(row.entry())
+            found.length() < MOST_SHELVED
+        }
+        return found
     }
 
-    private fun query(context: Context, where: String, values: List<String>, most: Int): JSONArray {
-        val found = JSONArray()
+    private class Row(val file: File, val size: Long, val modified: Long, val mime: String?)
+
+    private fun Row.entry() = entry(file, false, size, modified)
+
+    /** Matching rows of the file index, newest first, until [take] has enough. */
+    private fun rows(context: Context, where: String, values: List<String>, take: (Row) -> Boolean) {
+        val columns = arrayOf(
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.MIME_TYPE,
+        )
         context.contentResolver.query(
             MediaStore.Files.getContentUri("external"),
-            arrayOf(MediaStore.MediaColumns.DATA),
+            columns,
             where,
             values.toTypedArray(),
             "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
         )?.use {
-            while (found.length() < most && it.moveToNext()) {
-                val file = File(it.getString(0) ?: continue)
-                if (file.isFile && !file.path.contains("/.")) found.put(entry(file))
+            while (it.moveToNext()) {
+                val path = it.getString(0) ?: continue
+                if (!take(Row(File(path), it.getLong(1), it.getLong(2) * 1000, it.getString(3)))) break
             }
         }
-        return found
     }
 
     /** "2" before "10", as file managers sort. */
@@ -127,14 +174,16 @@ object Storage {
     /** Files of one kind beside [file], in the order the browser shows them: "name", "newest" or "size". */
     fun siblings(file: File, kind: Kind, sort: String = "name"): List<File> {
         val files = file.parentFile?.listFiles()
-            ?.filter { it.isFile && !it.name.startsWith(".") && Kind.of(it.name) == kind }
-            ?.sortedWith { a, b -> naturally(a.name, b.name) }
+            ?.filter { !it.name.startsWith(".") && Kind.of(it.name) == kind }
+            ?.mapNotNull { found -> attributes(found)?.takeIf { it.isRegularFile }?.let { found to it } }
+            ?.sortedWith { a, b -> naturally(a.first.name, b.first.name) }
             ?: return listOf(file)
-        return when (sort) {
-            "newest" -> files.sortedByDescending { it.lastModified() }
-            "size" -> files.sortedByDescending { it.length() }
+        val sorted = when (sort) {
+            "newest" -> files.sortedByDescending { it.second.lastModifiedTime().toMillis() }
+            "size" -> files.sortedByDescending { it.second.size() }
             else -> files
         }
+        return sorted.map { it.first }
     }
 
     /** "notes copy.md", "notes copy 2.md", ... */

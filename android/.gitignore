@@ -10,6 +10,10 @@ local.properties
 app/src/main/assets/web/
 web/node_modules/
 web/public/pdfjs/
+web/public/licences.txt
+
+# Signed builds
+release/
 
 # Made by scripts/fixtures.mjs
 fixtures/

@@ -91,19 +91,21 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
 2. PDF, Markdown, code and text with Edit, Word, Excel, pictures.
 3. Video player with gestures (brightness, volume, seek).
 4. PowerPoint and old Office text. Debug APK tested on the emulator.
-5. After the owner tried it on a phone: thumbnail grid, pinned folders, a
+5. After a first try on a phone: thumbnail grid, pinned folders, a
    compact video player, search, find in file, share, reading position.
    Comic reader and library.
    Later: PDF tools (highlight, sign, fill forms), picture editing, CBR.
-6. Release (needs the owner's OK): signing key, shrunk build,
-   third-party licence notices inside the app, size check.
+6. Release: signed APK, third-party licence notices inside the app.
+   Later: shrunk build.
 
 ## Building
 
 ```powershell
-cd "D:\Code\Personal Projects\Jhalak\android"
+cd android
 .\build.ps1
 ```
 
 The script sets `JAVA_HOME`, `ANDROID_HOME` and the cache folders for that run
-only, builds the page into the app's assets and makes the debug APK.
+only, builds the page into the app's assets and makes the debug APK. `.\release.ps1`
+makes the signed one; it asks for the password of the signing key, which lives
+outside the project.
