@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#160d2a">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Jhalak docs">
-  <meta property="og:description" content="Installing Jhalak, using it for video, images and PDF, and every keyboard shortcut.">
+  <meta property="og:description" content="Installing Jhalak, using it for video, images, PDF, comics and documents, and every keyboard shortcut.">
   <meta property="og:url" content="https://jhalak-teal.vercel.app/docs">
   <meta property="og:image" content="https://jhalak-teal.vercel.app/img/preview.jpg">
   <link rel="canonical" href="https://jhalak-teal.vercel.app/docs">
@@ -48,6 +48,9 @@
             <li><a href="#images">Images</a></li>
             <li><a href="#editing">Edit a photo</a></li>
             <li><a href="#pdf">PDF</a></li>
+            <li><a href="#documents">Word, Excel and code</a></li>
+            <li><a href="#comics">Comics and manga</a></li>
+            <li><a href="#library">Library, settings and updates</a></li>
             <li><a href="#shortcuts">Keyboard shortcuts</a></li>
             <li><a href="#saved">Where files are saved</a></li>
             <li><a href="#privacy">Privacy</a></li>
@@ -58,7 +61,7 @@
 
     <main id="main" tabindex="-1">
       <h1>Jhalak docs</h1>
-      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. It is written for version 1.4.0. It covers Windows; there is also an <a href="/#android">Android app</a>.</p>
+      <p class="lead">How to install Jhalak, what it can do with each kind of file, and where it puts what you save. It is written for version 1.5.0. It covers Windows; there is also an <a href="/#android">Android app</a>.</p>
 
       <section id="install">
         <h2>Install</h2>
@@ -69,7 +72,7 @@
           <li>Follow the steps. The last page can add a desktop shortcut and open Jhalak.</li>
         </ol>
         <p>Jhalak shows its window with Microsoft's WebView2, which most Windows computers already have. If yours does not, the installer downloads it from Microsoft.</p>
-        <p>Jhalak does not look for new versions by itself. To update, download the newer installer and run it over the old version. Your settings stay.</p>
+        <p>Jhalak does not look for new versions by itself. To update, open Settings with the gear in the title bar and press Check for updates, then Update now. You can also download the newer installer and run it over the old version. Your settings stay.</p>
       </section>
 
       <section id="default">
@@ -121,7 +124,8 @@
 
       <section id="images">
         <h2>Images</h2>
-        <p>The filmstrip along the bottom shows the rest of the folder. Zoom with <kbd>+</kbd> and <kbd>-</kbd>, and drag a picture that is larger than the window. <kbd>I</kbd> opens a panel with details about the file.</p>
+        <p>The filmstrip along the bottom shows the rest of the folder. Zoom with <kbd>+</kbd> and <kbd>-</kbd>, and drag a picture that is larger than the window. <kbd>I</kbd> opens a panel with details about the file, and <kbd>T</kbd> hides the filmstrip. A pinch on a touchpad or touch screen zooms too.</p>
+        <p>Choose Photo only, or press <kbd>H</kbd>, to give the photo the whole window. The controls come back when you move the mouse, and <kbd>Esc</kbd> ends it.</p>
         <p><kbd>F5</kbd> starts a slideshow of the folder with a new picture every four seconds. <kbd>Space</kbd> pauses it and <kbd>Esc</kbd> ends it. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies the picture and <kbd>Ctrl</kbd>+<kbd>P</kbd> prints it.</p>
         <p>Rotating and flipping while you view a picture does not change the file. To keep the change, make it in the editor and save a copy.</p>
         <p>Delete asks first, then moves the file to the Recycle Bin.</p>
@@ -159,6 +163,30 @@
         <p>Jhalak cannot change the text that is already in a PDF.</p>
       </section>
 
+      <section id="documents">
+        <h2>Word, Excel, Markdown and code</h2>
+        <p>Jhalak opens Word (DOCX), Excel (XLSX, XLS, XLSB, ODS), CSV, Markdown, and text and code files for reading. Use it for a quick look, and choose <strong>Open with</strong> when you want to edit in Word, Excel or a code editor. A file saved there is reloaded when you come back.</p>
+        <p><kbd>Ctrl</kbd>+<kbd>F</kbd> searches, <kbd>Ctrl</kbd> with <kbd>+</kbd> and <kbd>-</kbd> or a pinch zooms, and <kbd>W</kbd> wraps long lines of code. Sheets have a tab each and keep their number formats.</p>
+        <p>Word pages can differ a little from Word. The old <code>.doc</code> format cannot be shown. Of a text file larger than 2 MB, the first part is shown.</p>
+      </section>
+
+      <section id="comics">
+        <h2>Comics and manga</h2>
+        <p>Open a CBZ, CBR, CB7 or ZIP file, or a folder of pictures with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> or by dropping it on the window. From a picture, press <kbd>C</kbd> to read its folder.</p>
+        <h3>Strip, page or two pages</h3>
+        <p>Books with very tall pages, as manhwa, manhua and webtoons are cut, open as one long strip that you scroll. Others open one page at a time. <kbd>1</kbd>, <kbd>2</kbd> and <kbd>3</kbd> change between strip, one page and two pages. Pages start right to left, as manga is read, and <kbd>D</kbd> turns that around.</p>
+        <h3>Make it comfortable</h3>
+        <p><kbd>W</kbd> changes the fit, <kbd>+</kbd> and <kbd>-</kbd> zoom, and the reading options hold the space between pages, the background colour and how bright the pages are. In a strip, <kbd>A</kbd> scrolls by itself, and <kbd>[</kbd> and <kbd>]</kbd> set how fast.</p>
+        <h3>Chapters</h3>
+        <p>At the end of a book, go on to open the next one in the same folder. <kbd>B</kbd> and <kbd>N</kbd> move between them. Each book opens where you stopped.</p>
+      </section>
+
+      <section id="library">
+        <h2>Library, settings and updates</h2>
+        <p>The window Jhalak starts with lists what you opened lately, with the time or page you reached. The logo in the title bar, or <kbd>Ctrl</kbd>+<kbd>L</kbd>, brings it back. You can take single files off the list, clear it, or turn it off in Settings.</p>
+        <p>The gear in the title bar opens Settings: check for updates, show the guide again, and see the shortcuts.</p>
+      </section>
+
       <section id="shortcuts">
         <h2>Keyboard shortcuts</h2>
           <table>
@@ -167,6 +195,9 @@
             <tbody>
               <tr><td><kbd>Ctrl</kbd>+<kbd>O</kbd></td><td>Open a file</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Show the file in Explorer</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open a folder of comic pages</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Library of recent files</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Settings, updates and the guide</td></tr>
               <tr><td><kbd>F1</kbd></td><td>List the shortcuts</td></tr>
             </tbody>
           </table>
@@ -207,6 +238,8 @@
               <tr><td><kbd>R</kbd></td><td>Rotate</td></tr>
               <tr><td><kbd>F</kbd></td><td>Flip</td></tr>
               <tr><td><kbd>I</kbd></td><td>Show or hide details</td></tr>
+              <tr><td><kbd>T</kbd></td><td>Show or hide the photo strip</td></tr>
+              <tr><td><kbd>H</kbd></td><td>Only the photo, inside the window</td></tr>
               <tr><td><kbd>E</kbd></td><td>Edit</td></tr>
               <tr><td><kbd>F5</kbd></td><td>Slideshow. <kbd>Space</kbd> pauses it</td></tr>
               <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy the picture</td></tr>
@@ -248,6 +281,32 @@
               <tr><td><kbd>Esc</kbd></td><td>Put the tool away</td></tr>
             </tbody>
           </table>
+          <table>
+            <caption>Documents</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>Zoom in, out or back to 100%</td></tr>
+              <tr><td><kbd>W</kbd></td><td>Wrap long lines</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>PageDown</kbd></td><td>Previous or next file</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <caption>Comics</caption>
+            <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Left</kbd> / <kbd>Right</kbd></td><td>Previous or next page</td></tr>
+              <tr><td><kbd>Space</kbd></td><td>Read on, with Shift go back</td></tr>
+              <tr><td><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td>Strip, one page, two pages</td></tr>
+              <tr><td><kbd>D</kbd></td><td>Right to left or left to right</td></tr>
+              <tr><td><kbd>W</kbd></td><td>Change the fit</td></tr>
+              <tr><td><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>Zoom in, out or back to 100%</td></tr>
+              <tr><td><kbd>A</kbd></td><td>Scroll by itself</td></tr>
+              <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Scroll slower or faster</td></tr>
+              <tr><td><kbd>B</kbd> / <kbd>N</kbd></td><td>Previous or next chapter</td></tr>
+              <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+            </tbody>
+          </table>
       </section>
 
       <section id="saved">
@@ -267,7 +326,7 @@
 
       <section id="privacy">
         <h2>Privacy</h2>
-        <p>Jhalak has no accounts and no telemetry, and it opens your files on your own computer. A web link in a PDF opens in your browser, and only after you agree.</p>
+        <p>Jhalak has no accounts and no telemetry, and it opens your files on your own computer. It goes online only when you press Check for updates. A web link in a PDF opens in your browser, and only after you agree.</p>
       </section>
 
       <section id="trouble">
@@ -291,7 +350,7 @@
     <div class="wrap foot">
       <div>
         <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt=""><span>Jhalak</span></a>
-        <p>A light Windows viewer for video, images and PDF. The name means "glimpse" in Urdu and Hindi.</p>
+        <p>A light Windows viewer for video, images, PDF, comics and documents. The name means "glimpse" in Urdu and Hindi.</p>
       </div>
       <nav aria-label="Jhalak">
         <h2>Jhalak</h2>
