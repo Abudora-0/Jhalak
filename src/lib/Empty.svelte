@@ -14,7 +14,7 @@
 
 <style>
   main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding-bottom: 44px; }
-  h1 { margin: 12px 0 0; font: 44px/1.1 Gloock, serif; }
+  h1 { margin: 12px 0 0; font: 46px/1.3 Righteous, sans-serif; }
   p { margin: 0 0 12px; opacity: 0.8; }
   button { height: 44px; padding: 0 22px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
   small { opacity: 0.55; }

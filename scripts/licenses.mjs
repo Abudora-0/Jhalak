@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 const parts = [
   ['PDF.js', 'pdfjs-dist'], ['pdf-lib', '@cantoo/pdf-lib'], ['fontkit', '@cantoo/fontkit'], ['Svelte', 'svelte'],
-  ['tauri-plugin-libmpv', 'tauri-plugin-libmpv-api'], ['Readex Pro', '@fontsource-variable/readex-pro'], ['Gloock', '@fontsource/gloock'],
+  ['tauri-plugin-libmpv', 'tauri-plugin-libmpv-api'], ['Readex Pro', '@fontsource-variable/readex-pro'], ['Gloock', '@fontsource/gloock'], ['Righteous', '@fontsource/righteous'],
 ];
 const rule = '='.repeat(72);
 const out = [`Jhalak uses the parts below. Each keeps its own licence.

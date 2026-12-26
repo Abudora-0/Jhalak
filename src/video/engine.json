@@ -1,0 +1,41 @@
+{
+  "initialOptions": {
+    "vo": "gpu-next",
+    "gpu-api": "d3d11",
+    "hwdec": "auto-safe",
+    "keep-open": "yes",
+    "force-window": "yes",
+    "pause": "yes",
+    "config": "no",
+    "ytdl": "no",
+    "osc": "no",
+    "load-scripts": "no",
+    "osd-level": 0,
+    "input-default-bindings": "no",
+    "input-vo-keyboard": "no",
+    "input-cursor": "no",
+    "cursor-autohide": "no",
+    "sub-auto": "fuzzy",
+    "volume-max": 130,
+    "sub-font": "Segoe UI",
+    "sub-font-size": 34,
+    "sub-border-style": "background-box",
+    "sub-back-color": "#A6000000",
+    "sub-shadow-offset": 8
+  },
+  "observedProperties": {
+    "pause": "flag",
+    "time-pos": "double",
+    "duration": "double",
+    "demuxer-cache-time": "double",
+    "speed": "double",
+    "volume": "double",
+    "mute": "flag",
+    "eof-reached": "flag",
+    "track-list": "node",
+    "chapter-list": "node",
+    "video-params/w": "int64",
+    "video-params/h": "int64",
+    "video-format": "string"
+  }
+}

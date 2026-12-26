@@ -2,6 +2,7 @@ mod files;
 mod frames;
 mod images;
 mod pdf;
+mod player;
 mod shell;
 mod sizes;
 mod wic;
@@ -92,11 +93,15 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(picture(&app, request)));
         })
         .manage(windows_open::Windows::default())
+        .manage(player::Players::default())
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { .. } => {
                 let _ = sizes::save(window, windows_open::kind_in(window));
             }
-            WindowEvent::Destroyed => window.state::<windows_open::Windows>().forget(window.label()),
+            WindowEvent::Destroyed => {
+                window.state::<windows_open::Windows>().forget(window.label());
+                window.state::<player::Players>().forget(window.label());
+            }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -110,6 +115,7 @@ pub fn run() {
             pdf::open_link,
             pdf::unicode_font,
             pdf::write_file,
+            player::start_player,
             windows_open::current_file,
             windows_open::now_showing,
             windows_open::open_files,

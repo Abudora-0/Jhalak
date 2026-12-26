@@ -95,6 +95,7 @@ pub fn open(app: &AppHandle, file: Option<OpenFile>) -> tauri::Result<()> {
 
 fn build(app: &AppHandle, label: String, file: Option<OpenFile>, page: &str) -> tauri::Result<()> {
     let kind = file.as_ref().map(|f| f.kind);
+    let video = file.as_ref().filter(|f| f.kind == Kind::Video).map(|f| f.path.clone());
     let title = file.as_ref().map_or("Jhalak", |f| &f.name).to_owned();
 
     if let Some(file) = file {
@@ -125,7 +126,13 @@ fn build(app: &AppHandle, label: String, file: Option<OpenFile>, page: &str) -> 
         Some(Kind::Pdf) => builder.background_color(Color(0xef, 0xed, 0xf6, 0xff)),
         _ => builder.background_color(Color(0x12, 0x0a, 0x24, 0xff)),
     };
-    builder.build()?.set_focus()
+    builder.build()?.set_focus()?;
+    if let Some(path) = video {
+        let app = app.clone();
+        // The page reports a failure when it asks for the engine
+        std::thread::spawn(move || crate::player::start(&app, &label, &path));
+    }
+    Ok(())
 }
 
 pub fn kind_in(window: &Window) -> Option<Kind> {

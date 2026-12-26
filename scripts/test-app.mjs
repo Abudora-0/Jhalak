@@ -1,4 +1,4 @@
-// Drives the built app like a user. Run: node scripts/test-app.mjs [video|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents|types|undo|excerpt ...]
+// Drives the built app like a user. Run: node scripts/test-app.mjs [video|gestures|image|edit|pdf|locked|shell|long|daily|repeat|slides|contents|types|undo|excerpt ...]
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -141,6 +141,86 @@ const tests = {
     check('video: resumes where it stopped', resumed > 28 && resumed < 36, resumed?.toFixed(1));
     finish(p, 'video');
     return p;
+  },
+
+  async gestures() {
+    const file = `${work}/20 gestures.mkv`;
+    copyFileSync('fixtures/video/01 hevc 1080p.mkv', file);
+    const p = await open(file);
+    const get = (name, format) => p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|get_property', { name: '${name}', format: '${format}', windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    await p.waitFor(`parseInt(document.querySelector('#time')?.textContent.split(':').pop()) > 0`);
+    await p.key('0'); // an earlier run may have left a place to resume
+    const resize = (width, height) => p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:window|set_size', { label: __TAURI_INTERNALS__.metadata.currentWindow.label, value: { Logical: { width: ${width}, height: ${height} } } })`);
+    await resize(1280, 800);
+    await sleep(700);
+    const [w, h] = await p.evaluate('[innerWidth, innerHeight]');
+    const drag = async (from, to) => { await p.drag(from, to); await sleep(350); };
+
+    await drag([w * 0.75, h * 0.3], [w * 0.75, h * 0.45]);
+    const quieter = await get('volume', 'double');
+    check('gestures: drag down on the right lowers the volume', quieter < 90, quieter);
+    check('gestures: the level is shown', /Volume/.test((await p.text('.hud b')) ?? ''), await p.text('.hud b'));
+    await drag([w * 0.25, h * 0.5], [w * 0.25, h * 0.3]);
+    const brighter = await get('brightness', 'int64');
+    check('gestures: drag up on the left brightens', brighter > 10, brighter);
+    check('gestures: dragging does not pause', !(await get('pause', 'flag')));
+    await p.key('-');
+    await sleep(200);
+    check('gestures: minus key darkens', (await get('brightness', 'int64')) === brighter - 5, await get('brightness', 'int64'));
+
+    const before = await get('time-pos', 'double');
+    await drag([w * 0.3, h * 0.4], [w * 0.55, h * 0.4]);
+    const after = await get('time-pos', 'double');
+    check('gestures: drag sideways seeks', after - before > 11 && after - before < 20, `${before.toFixed(1)} to ${after.toFixed(1)}`);
+
+    await p.mouse('mousePressed', w * 0.5, h * 0.4);
+    await sleep(800);
+    check('gestures: holding doubles the speed', (await get('speed', 'double')) === 2, await get('speed', 'double'));
+    await shot('video-hold');
+    await p.mouse('mouseReleased', w * 0.5, h * 0.4);
+    await sleep(300);
+    check('gestures: letting go restores it', (await get('speed', 'double')) === 1 && !(await get('pause', 'flag')));
+
+    const loud = await get('volume', 'double');
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: w / 2, y: h / 2, deltaX: 0, deltaY: 100 });
+    await sleep(250);
+    check('gestures: wheel changes the volume', (await get('volume', 'double')) === loud - 5, await get('volume', 'double'));
+
+    await p.key('z');
+    await p.key('o');
+    await sleep(300);
+    check('gestures: fill and rotate', (await get('panscan', 'double')) === 1 && (await get('video-rotate', 'int64')) === 90);
+    await p.press('Picture');
+    await shot('video-picture');
+    await p.button('Reset the picture');
+    await sleep(300);
+    check('gestures: picture reset', (await get('brightness', 'int64')) === 0 && (await get('panscan', 'double')) === 0 && (await get('video-rotate', 'int64')) === 0);
+    await p.key('Escape');
+    await p.key('ArrowUp');
+
+    await resize(640, 420);
+    await sleep(700);
+    const fits = await p.evaluate(`(() => { const r = document.querySelector('.row'); return [r.scrollWidth, r.clientWidth, innerWidth]; })()`);
+    check('gestures: controls fit the smallest window', fits[0] <= fits[1], fits.join(' '));
+    await shot('video-small');
+    // Later parts, and the next video, expect the usual volume
+    await p.evaluate(`__TAURI_INTERNALS__.invoke('plugin:libmpv|set_property', { name: 'volume', value: 100, windowLabel: __TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    await resize(1280, 800); // the size is remembered when the window closes
+    await sleep(500);
+    finish(p, 'gestures');
+
+    // Closing while the engine is still starting must not leave it playing by itself
+    app.kill();
+    await once(app, 'exit');
+    for (const wait of [250, 500, 800, 1200]) {
+      app = spawn(exe, [resolve(file)], { env });
+      const gone = once(app, 'exit').then(([code]) => code);
+      await sleep(wait);
+      await run('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${app.pid}).CloseMainWindow()`]).catch(() => {});
+      const code = await Promise.race([gone, sleep(15000).then(() => 'still open')]);
+      check(`gestures: closed ${wait} ms after starting`, code === 0, code);
+      if (code === 'still open') { app.kill(); await gone; }
+    }
   },
 
   async image() {
@@ -743,7 +823,7 @@ const tests = {
     check('types: stays on this video when told to', (await v.text('header')).startsWith('clip.ts') && (await get('eof-reached', 'flag')), await v.text('header'));
     for (let i = 0; i < 8; i++) await v.key('ArrowUp');
     await sleep(200);
-    check('types: louder than the file', (await get('volume', 'double')) === 130 && (await v.text('.wrap[role=status] span')) === 'Volume 130%', await get('volume', 'double'));
+    check('types: louder than the file', (await get('volume', 'double')) === 130 && (await v.text('.hud b')) === 'Volume 130%', await get('volume', 'double'));
     await shot('video-loud');
     await v.evaluate(`localStorage.removeItem('onward')`);
     rmSync(`${folder}/clip.wmv`);

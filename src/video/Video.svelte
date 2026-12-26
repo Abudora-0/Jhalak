@@ -1,14 +1,18 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
   import { pictureDir } from '@tauri-apps/api/path';
   import { currentMonitor, getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
   import { open as pickFile } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
-  import { command, init, listenEvents, observeProperties, setProperty } from 'tauri-plugin-libmpv-api';
+  import { command, getProperty, listenEvents, observeProperties, setProperty, type MpvFormat } from 'tauri-plugin-libmpv-api';
   import { fileExists, nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import Toast from '../lib/Toast.svelte';
+  import engine from './engine.json';
   import { clock, describe, shift, trackName, type Track } from './format';
+  import { dragFor, dragSeconds, third, type Drag } from './gestures';
+  import Hud, { type Reading } from './Hud.svelte';
   import Playlist from './Playlist.svelte';
   import { recall, remember } from './resume';
   import SeekBar, { type Chapter } from './SeekBar.svelte';
@@ -16,14 +20,11 @@
   let { file }: { file: OpenFile } = $props();
   const win = getCurrentWindow();
 
-  const observed = [
-    ['pause', 'flag'], ['time-pos', 'double', 'none'], ['duration', 'double', 'none'], ['demuxer-cache-time', 'double', 'none'],
-    ['speed', 'double'], ['volume', 'double'], ['mute', 'flag'], ['eof-reached', 'flag', 'none'],
-    ['track-list', 'node', 'none'], ['chapter-list', 'node', 'none'],
-    ['video-params/w', 'int64', 'none'], ['video-params/h', 'int64', 'none'], ['video-format', 'string', 'none'],
-  ] as const;
+  const observed = Object.entries(engine.observedProperties).map(([name, format]) => [name, format as MpvFormat, 'none'] as const);
   const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const LOUDEST = 130; // percent, about twice as loud as the file
+  const HOLD = 2; // speed while the picture is held down
+  const plain = { brightness: 0, contrast: 0, saturation: 0 };
 
   // svelte-ignore state_referenced_locally
   let path = $state(file.path);
@@ -46,11 +47,16 @@
   let subScale = $state(Number(localStorage.getItem('subScale') ?? 1));
   let subDelay = $state(0);
   let audioDelay = $state(0);
+  let colors = $state({ ...plain });
+  let zoom = $state(0); // powers of two, as mpv counts it
+  let fill = $state(false);
+  let turn = $state(0);
+  let reading = $state.raw<Reading | null>(null);
   let replay = false;
   let failure = $state('');
 
   let playlist = $state(false);
-  let menu = $state<'speed' | 'repeat' | 'sub' | 'audio' | null>(null);
+  let menu = $state<'speed' | 'repeat' | 'sub' | 'audio' | 'picture' | null>(null);
   let awake = $state(true);
   let mini = $state(false);
   let full = $state(false);
@@ -121,6 +127,41 @@
     audioDelay = Math.round(to * 10) / 10;
     set('audio-delay', audioDelay);
   }
+  let fading = 0;
+  function show(next: Reading) {
+    reading = next;
+    clearTimeout(fading);
+    fading = window.setTimeout(() => (reading = null), 900);
+  }
+
+  function setColor(name: keyof typeof plain, to: number) {
+    colors[name] = Math.round(Math.max(-50, Math.min(50, to)));
+    set(name, colors[name]);
+  }
+  function setBrightness(to: number) {
+    setColor('brightness', to);
+    show({ icon: 'sun', text: `Brightness ${100 + colors.brightness}%`, side: 'left', level: (colors.brightness + 50) / 100 });
+  }
+  function setZoom(to: number) {
+    zoom = Math.round(Math.max(0, Math.min(2, to)) * 100) / 100;
+    set('video-zoom', zoom);
+    show({ icon: 'search', text: `Zoom ${Math.round(2 ** zoom * 100)}%`, side: 'middle' });
+  }
+  function setFill(on: boolean) {
+    fill = on;
+    set('panscan', on ? 1 : 0);
+  }
+  function setTurn(to: number) {
+    turn = to % 360;
+    set('video-rotate', String(turn)); // mpv refuses this one as a number
+  }
+  function resetPicture() {
+    for (const name of Object.keys(plain) as (keyof typeof plain)[]) setColor(name, 0);
+    if (zoom) setZoom(0);
+    if (fill) setFill(false);
+    if (turn) setTurn(0);
+  }
+
   function moveSubs(by: number) {
     if (!subs.some((t) => t.selected)) return toast.show('Subtitles are off');
     setSubDelay(subDelay + by);
@@ -165,6 +206,10 @@
     clearPart();
     if (subDelay) setSubDelay(0);
     if (audioDelay) setAudioDelay(0);
+    if (zoom) setZoom(0);
+    if (fill) setFill(false);
+    if (turn) setTurn(0);
+    reading = null;
     try {
       await setProperty('start', String(recall(next)));
       await command('loadfile', [next]);
@@ -199,6 +244,25 @@
     else if (by < 0) seek(0);
   }
 
+  /** The engine started with the window, so anything it reported before the page was listening is read here. */
+  async function start() {
+    await invoke('start_player');
+    await setProperty('volume', volume);
+    await setProperty('sub-scale', subScale);
+    if (recall(path)) return load(path);
+    win.setTitle(nameOf(path));
+    for (const [name, format] of observed) {
+      // Read as a list, an empty chapter list crashes the engine wrapper, so lists are read as text
+      const list = format === 'node';
+      const value = await getProperty(name, list ? 'string' : format).catch(() => null);
+      onproperty(name, list && value ? JSON.parse(value as string) : value);
+    }
+    if (await getProperty('idle-active', 'flag')) return explain();
+    loaded ||= duration > 0;
+    await setProperty('pause', false);
+    await refresh();
+  }
+
   onMount(() => {
     const stops: (() => void)[] = [];
     (async () => {
@@ -206,20 +270,10 @@
         // Listening starts first, or the opening values are missed
         stops.push(await observeProperties(observed, ({ name, data }) => onproperty(name, data)));
         stops.push(await listenEvents((e) => {
-          if (e.event === 'file-loaded') loaded = true;
+          if (e.event === 'file-loaded') { loaded = true; failure = ''; }
           if (e.event === 'end-file' && e.reason === 'error') explain();
         }));
-        await init({
-          initialOptions: {
-            vo: 'gpu-next', 'gpu-api': 'd3d11', hwdec: 'auto-safe', 'keep-open': 'yes', 'force-window': 'yes',
-            config: 'no', ytdl: 'no', osc: 'no', 'load-scripts': 'no', 'osd-level': 0,
-            'input-default-bindings': 'no', 'input-vo-keyboard': 'no', 'input-cursor': 'no', 'cursor-autohide': 'no',
-            'sub-auto': 'fuzzy', 'sub-scale': subScale, volume, 'volume-max': LOUDEST,
-            'sub-font': 'Segoe UI', 'sub-font-size': 34, 'sub-border-style': 'background-box', 'sub-back-color': '#A6000000', 'sub-shadow-offset': 8,
-          },
-          observedProperties: observed,
-        });
-        await load(file.path);
+        await start();
       } catch (e) {
         failure = `The video engine could not start. ${e}`;
       }
@@ -252,9 +306,92 @@
     if (muted) set('mute', false);
     set('volume', volume);
   }
+  function showVolume() {
+    show({ icon: volume ? 'volume' : 'muted', text: `Volume ${volume}%`, side: 'right', level: volume / LOUDEST });
+  }
   function turnVolume(by: number) {
     setVolume(volume + by);
-    toast.show(`Volume ${volume}%`);
+    showVolume();
+  }
+
+  // Gestures on the picture: drag to seek, or up and down for brightness and volume; hold for double speed
+  interface Press { id: number; x: number; y: number; volume: number; brightness: number; time: number; kind: Drag | null; speed: number | null; to: number }
+  let press: Press | null = null;
+  let holding = 0;
+  let used = false; // the press did something, so it is not also a click
+  let touched = false;
+  let lastTap = 0;
+  let lastSeek = 0;
+
+  function onpointerdown(e: PointerEvent) {
+    touched = e.pointerType === 'touch';
+    used = false;
+    if (e.button !== 0) return;
+    if (mini) {
+      if (e.detail === 1) win.startDragging();
+      return;
+    }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, volume, brightness: colors.brightness, time, kind: null, speed: null, to: time };
+    holding = window.setTimeout(() => {
+      if (!press || press.kind || paused) return;
+      press.speed = speed;
+      used = true;
+      set('speed', HOLD);
+      reading = { icon: 'next', text: `${HOLD}x while held`, side: 'middle' };
+    }, 500);
+  }
+  function onpointermove(e: PointerEvent) {
+    if (!press || press.id !== e.pointerId || press.speed !== null) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    press.kind ??= dragFor(dx, dy, press.x, innerWidth);
+    if (!press.kind) return;
+    clearTimeout(holding);
+    used = true;
+    const up = -dy / (innerHeight * 0.7);
+    if (press.kind === 'volume') {
+      setVolume(press.volume + up * LOUDEST);
+      showVolume();
+    } else if (press.kind === 'brightness') setBrightness(press.brightness + up * 100);
+    else if (duration) {
+      press.to = Math.max(0, Math.min(duration, press.time + dragSeconds(dx, innerWidth, duration)));
+      const by = Math.round(press.to - press.time);
+      show({ icon: by < 0 ? 'previous' : 'next', text: `${clock(press.to)}  ${by < 0 ? '-' : '+'}${clock(Math.abs(by))}`, side: 'middle' });
+      if (performance.now() - lastSeek > 60) { lastSeek = performance.now(); seek(press.to, false); }
+    }
+  }
+  function onpointerup(e: PointerEvent) {
+    if (!press || press.id !== e.pointerId) return;
+    clearTimeout(holding);
+    if (press.speed !== null) {
+      set('speed', press.speed);
+      reading = null;
+    } else if (press.kind === 'seek' && duration) seek(press.to);
+    press = null;
+  }
+  function onclick(e: MouseEvent) {
+    if (used) return;
+    if (menu || playlist) { menu = null; playlist = false; return; }
+    if (mini) return;
+    if (!touched) return toggle();
+    // A finger: one tap shows or hides the controls, a second one skips or pauses
+    const twice = e.timeStamp - lastTap < 300;
+    lastTap = e.timeStamp;
+    if (!twice) {
+      if (awake) { clearTimeout(sleeper); awake = false; } else wake();
+      return;
+    }
+    const at = third(e.clientX, innerWidth);
+    if (at === 'middle') toggle();
+    else {
+      skip(at === 'left' ? -10 : 10);
+      show({ icon: at === 'left' ? 'back' : 'forward', text: at === 'left' ? '10 seconds back' : '10 seconds on', side: at });
+    }
+  }
+  function onwheel(e: WheelEvent) {
+    if (e.ctrlKey) { e.preventDefault(); setZoom(zoom - Math.sign(e.deltaY) * 0.1); } // also a touchpad pinch
+    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) skip(Math.sign(e.deltaX) * 2);
+    else turnVolume(-Math.sign(e.deltaY) * 5);
   }
 
   function nextSubtitle() {
@@ -339,9 +476,10 @@
     if (el.matches?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
     if (el.matches?.('input') && e.key.startsWith('Arrow')) return;
     const keys: Record<string, () => void> = {
-      ' ': toggle, k: toggle,
+      ' ': toggle, k: toggle, MediaPlayPause: toggle, MediaTrackNext: () => step(1), MediaTrackPrevious: () => step(-1),
       ArrowLeft: () => skip(-5), ArrowRight: () => skip(5), j: () => skip(-10), l: () => skip(10),
       ArrowUp: () => turnVolume(5), ArrowDown: () => turnVolume(-5), m: () => set('mute', !muted),
+      '-': () => setBrightness(colors.brightness - 5), '=': () => setBrightness(colors.brightness + 5), z: () => setFill(!fill), o: () => setTurn(turn + 90),
       f: toggleFull, F11: toggleFull, i: toggleMini, s: screenshot, p: () => (playlist = !playlist),
       n: () => step(1), b: () => step(-1), PageDown: () => step(1), PageUp: () => step(-1),
       c: nextSubtitle, a: nextAudio, r: markPart, g: () => moveSubs(-0.1), h: () => moveSubs(0.1),
@@ -370,11 +508,11 @@
 
 <div class={['screen', { hidden: !visible, mini }]}>
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="surface" onclick={() => { if (menu || playlist) { menu = null; playlist = false; } else if (!mini) toggle(); }} ondblclick={() => (mini ? toggleMini() : toggleFull())}
-    onpointerdown={(e) => { if (mini && e.button === 0 && e.detail === 1) win.startDragging(); }}
-    onwheel={(e) => turnVolume(-Math.sign(e.deltaY) * 5)}></div>
+  <div class="surface" {onclick} {onpointerdown} {onpointermove} {onpointerup} onpointercancel={onpointerup} {onwheel}
+    ondblclick={() => { if (mini) toggleMini(); else if (!touched) toggleFull(); }}></div>
 
   {#if failure}<p class="failure">{failure}</p>{/if}
+  {#if reading && !mini}<Hud {reading} />{/if}
 
   {#if mini}
     <div class="small chrome">
@@ -390,10 +528,14 @@
       <SeekBar {time} {duration} {cached} {chapters} {part} onseek={seek} />
       <div class="row">
         <button class="icon-btn" aria-label="Previous" title="Previous (B)" onclick={() => step(-1)}><Icon name="previous" /></button>
+        <button class="icon-btn skip" aria-label="Back 10 seconds" title="Back 10 seconds (J)" onclick={() => skip(-10)}><Icon name="back" /></button>
         <button class="icon-btn play" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'} onclick={toggle}><Icon name={paused ? 'play' : 'pause'} /></button>
+        <button class="icon-btn skip" aria-label="Forward 10 seconds" title="Forward 10 seconds (L)" onclick={() => skip(10)}><Icon name="forward" /></button>
         <button class="icon-btn" aria-label="Next" title="Next (N)" disabled={index < 0 || index >= paths.length - 1} onclick={() => step(1)}><Icon name="next" /></button>
         <button class="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} title="Mute (M)" onclick={() => set('mute', !muted)}><Icon name={muted || !volume ? 'muted' : 'volume'} /></button>
-        <input class="volume" type="range" min="0" max={LOUDEST} aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : (volume / LOUDEST) * 100}%" style:--full="{(100 / LOUDEST) * 100}%" oninput={(e) => turnVolume(e.currentTarget.valueAsNumber - volume)} onpointerup={(e) => e.currentTarget.blur()} />
+        <input class="level volume" type="range" min="0" max={LOUDEST} aria-label="Volume" value={muted ? 0 : volume} style:--fill="{muted ? 0 : (volume / LOUDEST) * 100}%" style:--full="{(100 / LOUDEST) * 100}%" oninput={(e) => turnVolume(e.currentTarget.valueAsNumber - volume)} onpointerup={(e) => e.currentTarget.blur()} />
+        <button class="icon-btn sun" aria-label="Reset brightness" title="Brightness (- and =)" onclick={() => setBrightness(0)}><Icon name="sun" /></button>
+        <input class="level brightness" type="range" min="-50" max="50" aria-label="Brightness" value={colors.brightness} style:--fill="{colors.brightness + 50}%" style:--full="100%" oninput={(e) => setBrightness(e.currentTarget.valueAsNumber)} onpointerup={(e) => e.currentTarget.blur()} />
         <span class="space"></span>
 
         <div class="holder">
@@ -442,6 +584,21 @@
             </div>
           {/if}
         </div>
+        <div class="holder">
+          <button class={['icon-btn', { on: menu === 'picture' }]} aria-label="Picture" title="Picture" aria-haspopup="menu" aria-expanded={menu === 'picture'} onclick={() => (menu = menu === 'picture' ? null : 'picture')}><Icon name="sliders" /></button>
+          {#if menu === 'picture'}
+            <div class="menu glass" role="menu">
+              {@render adjust('Brightness', `${100 + colors.brightness}%`, 'Darker', 'Brighter', (by) => setBrightness(colors.brightness + by * 5), () => setColor('brightness', 0))}
+              {@render adjust('Contrast', `${100 + colors.contrast}%`, 'Less contrast', 'More contrast', (by) => setColor('contrast', colors.contrast + by * 5), () => setColor('contrast', 0))}
+              {@render adjust('Color', `${100 + colors.saturation}%`, 'Less color', 'More color', (by) => setColor('saturation', colors.saturation + by * 5), () => setColor('saturation', 0))}
+              {@render adjust('Zoom', `${Math.round(2 ** zoom * 100)}%`, 'Zoom out', 'Zoom in', (by) => setZoom(zoom + by * 0.1), () => setZoom(0))}
+              <hr />
+              <button role="menuitemcheckbox" aria-checked={fill} onclick={() => setFill(!fill)}><i>{#if fill}<Icon name="check" size={16} />{/if}</i>Fill the window (Z)</button>
+              <button role="menuitem" onclick={() => setTurn(turn + 90)}><i><Icon name="rotate" size={16} /></i>Rotate (O)</button>
+              <button role="menuitem" onclick={resetPicture}><i><Icon name="undo" size={16} /></i>Reset the picture</button>
+            </div>
+          {/if}
+        </div>
         <button class="icon-btn" aria-label="Take screenshot" title="Screenshot (S)" onclick={screenshot}><Icon name="camera" /></button>
         <button class="icon-btn" aria-label="Mini player" title="Mini player (I)" onclick={toggleMini}><Icon name="mini" /></button>
         <button class={['icon-btn', { on: playlist }]} aria-label="Playlist" title="Playlist (P)" aria-pressed={playlist} onclick={() => (playlist = !playlist)}><Icon name="playlist" /></button>
@@ -455,7 +612,7 @@
 <style>
   .screen { position: absolute; inset: 0; color: #fff; container-type: inline-size; }
   .screen.hidden { cursor: none; }
-  .surface { position: absolute; inset: 0; }
+  .surface { position: absolute; inset: 0; touch-action: none; }
   .chrome { transition: opacity 0.18s; }
   .hidden .chrome { opacity: 0; pointer-events: none; }
   .hidden .chrome:has(:focus-visible) { opacity: 1; pointer-events: auto; }
@@ -464,16 +621,16 @@
   .row { display: flex; align-items: center; gap: 6px; }
   .play, .play:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
   .space { flex: 1; }
-  .volume { appearance: none; width: 96px; height: 28px; margin: 0; background: transparent; cursor: pointer; }
-  .volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background:
+  .level { appearance: none; width: 96px; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+  .level::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background:
     linear-gradient(to right, transparent var(--fill), #5a5168 var(--fill)),
     linear-gradient(to right, #fff var(--full), #ffc3e1 var(--full)); }
-  .volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; }
-  .volume:hover::-webkit-slider-thumb, .volume:focus-visible::-webkit-slider-thumb { opacity: 1; }
+  .level::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; opacity: 0; }
+  .level:hover::-webkit-slider-thumb, .level:focus-visible::-webkit-slider-thumb { opacity: 1; }
   .speed { height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; font-size: 13px; white-space: nowrap; }
   .speed:hover, .speed.on { background: rgba(255, 255, 255, 0.12); }
   .holder { position: relative; }
-  .menu { position: absolute; bottom: 56px; right: 0; min-width: 170px; max-height: 50vh; overflow-y: auto; padding: 6px; border-radius: 16px; background: rgba(22, 12, 40, 0.94); }
+  .menu { position: absolute; bottom: 56px; right: 0; min-width: 170px; max-height: calc(100vh - 160px); overflow-y: auto; padding: 6px; border-radius: 16px; background: rgba(22, 12, 40, 0.94); }
   .menu button { width: 100%; height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 8px; border: 0; border-radius: 10px; background: transparent; font-size: 13px; text-align: left; white-space: nowrap; }
   .menu button:hover { background: rgba(255, 255, 255, 0.1); }
   .menu button[aria-checked='true'] { color: var(--accent); }
@@ -487,5 +644,8 @@
   .small { position: absolute; inset: auto 0 10px; display: flex; justify-content: center; gap: 6px; }
   .small .icon-btn:not(.play) { background: var(--glass); }
   .failure { position: absolute; inset: 40% 40px auto; text-align: center; font-size: 16px; }
+  .brightness { width: 72px; }
+  @container (max-width: 1040px) { .sun, .brightness { display: none; } }
+  @container (max-width: 880px) { .skip { display: none; } }
   @container (max-width: 760px) { .volume, .speed span { display: none; } .bar { left: 10px; right: 10px; bottom: 10px; padding: 14px 12px 8px; } .row { gap: 0; } }
 </style>

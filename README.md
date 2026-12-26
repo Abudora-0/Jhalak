@@ -77,6 +77,8 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 
 - Play, pause, seek, chapters and speed
 - Volume up to 130% for quiet videos
+- Drag on the picture to seek, or up and down for brightness and volume, and hold for double speed
+- Picture settings: brightness, contrast, color, zoom, fill the window and rotate
 - Subtitles from inside the file or from a separate one
 - Choice of audio track
 - Resumes where you stopped
@@ -142,6 +144,8 @@ Window size, reading position and the point where a video stopped are remembered
 | Video | <kbd>J</kbd> / <kbd>L</kbd> | Back or forward 10 seconds |
 | Video | <kbd>Up</kbd> / <kbd>Down</kbd> | Volume |
 | Video | <kbd>M</kbd> | Mute |
+| Video | <kbd>-</kbd> / <kbd>=</kbd> | Darker or brighter |
+| Video | <kbd>Z</kbd> / <kbd>O</kbd> | Fill the window, or rotate the picture |
 | Video | <kbd>0</kbd> to <kbd>9</kbd> | Jump to that tenth of the video |
 | Video | <kbd>[</kbd> / <kbd>]</kbd> | Slower or faster |
 | Video | <kbd>Backspace</kbd> | Normal speed |
@@ -243,4 +247,4 @@ Jhalak is released under the [MIT license](LICENSE). The parts it is built on ke
 | [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) | Writing PDF files | MIT |
 | [Tauri](https://tauri.app) | Window and system access | MIT or Apache 2.0 |
 | [Svelte](https://svelte.dev) | Interface | MIT |
-| [Gloock](https://github.com/duartp/gloock) and [Readex Pro](https://github.com/ThomasJockin/readexpro) | Fonts | SIL Open Font License 1.1 |
+| [Righteous](https://github.com/google/fonts/tree/main/ofl/righteous), [Gloock](https://github.com/duartp/gloock) and [Readex Pro](https://github.com/ThomasJockin/readexpro) | Fonts | SIL Open Font License 1.1 |
