@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { textFinder } from '../lib/find';
   import { bytesOf, type Doc } from '../lib/native';
   import { pinch } from '../lib/pinch';
+  import { remember, resume } from '../lib/place';
   import { readDeck, type Deck } from '../lib/pptx';
   import TopBar from '../lib/TopBar.svelte';
 
@@ -11,6 +13,10 @@
   let failure = $state('');
   let width = $state(0);
   let zoom = $state(1);
+  let box = $state<HTMLElement>();
+  let list = $state<HTMLElement>();
+  let resumed = false;
+  const finder = textFinder(() => list);
 
   const fit = $derived(deck && width ? (width - 16) / deck.width : 0);
 
@@ -27,18 +33,25 @@
     };
   });
 
+  // Back to where it was left, once the slides are on the page
+  $effect(() => {
+    if (!fit || !box || resumed) return;
+    resumed = true;
+    tick().then(() => resume(doc, box!));
+  });
+
   const put = (slide: HTMLElement) => (node: HTMLElement) => node.append(slide);
 </script>
 
-<TopBar name={doc.name} detail={deck ? `${deck.slides.length} ${deck.slides.length === 1 ? 'slide' : 'slides'}` : ''} {onback} />
+<TopBar name={doc.name} detail={deck ? `${deck.slides.length} ${deck.slides.length === 1 ? 'slide' : 'slides'}` : ''} {onback} shared={doc.id} finder={deck ? finder : undefined} />
 <div class="stage">
   {#if failure}
     <div class="waiting">{failure}</div>
   {:else if !deck}
     <div class="waiting">Opening…</div>
   {/if}
-  <div class="scroller" bind:clientWidth={width} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 1, max: 5 })}>
-    <div class="slides">
+  <div class="scroller" bind:this={box} bind:clientWidth={width} {@attach remember(doc)} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 1, max: 5 })}>
+    <div class="slides" bind:this={list}>
       {#if deck && fit}
         {#each deck.slides as slide, i (i)}
           <figure>

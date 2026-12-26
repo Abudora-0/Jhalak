@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the Share button may hand out: files of the phone and its memory card, never the app's own -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <root-path name="storage" path="/storage/" />
+</paths>

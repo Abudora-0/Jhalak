@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { textFinder } from '../lib/find';
   import { legacyText, type Slide } from '../lib/legacy';
   import { bytesOf, type Doc } from '../lib/native';
   import { pinch } from '../lib/pinch';
+  import { remember, resume } from '../lib/place';
   import TopBar from '../lib/TopBar.svelte';
 
   let { doc, onback }: { doc: Doc; onback: () => void } = $props();
@@ -10,6 +12,8 @@
   let slides = $state.raw<Slide[] | null>(null);
   let failure = $state('');
   let zoom = $state(1);
+  let content = $state<HTMLElement>();
+  const finder = textFinder(() => content);
 
   onMount(() => {
     (async () => (slides = legacyText(await bytesOf(doc), doc.kind === 'ppt' ? 'ppt' : 'doc')))().catch(
@@ -18,7 +22,7 @@
   });
 </script>
 
-<TopBar name={doc.name} {onback} />
+<TopBar name={doc.name} {onback} shared={doc.id} finder={slides ? finder : undefined} />
 <div class="notice">Old Office format: the text only, without layout or pictures.</div>
 <div class="stage">
   {#if failure}
@@ -26,8 +30,8 @@
   {:else if !slides}
     <div class="waiting">Opening…</div>
   {:else}
-    <div class="scroller" {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 0.8, max: 3 })}>
-      <div class="content" style:zoom>
+    <div class="scroller" {@attach remember(doc)} {@attach (box) => resume(doc, box)} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 0.8, max: 3 })}>
+      <div class="content" bind:this={content} style:zoom>
         {#each slides as slide, i (i)}
           <section>
             {#if doc.kind === 'ppt'}<h2>Slide {i + 1}</h2>{/if}

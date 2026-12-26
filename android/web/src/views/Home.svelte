@@ -1,6 +1,8 @@
 <script lang="ts" module>
-  // Where each folder was scrolled to, so coming back from a file lands in the same place
+  // Kept while a file is open, so coming back lands in the same place
   const places = new Map<string, number>();
+  const before: (string | null)[] = [];
+  let lastQuery: string | null = null;
 </script>
 
 <script lang="ts">
@@ -8,46 +10,115 @@
   import { say } from '../lib/dialog.svelte';
   import { extOf, readableDate, readableSize } from '../lib/format';
   import Icon from '../lib/Icon.svelte';
-  import { clearRecents, hasAccess, list, openPath, openRecent, pick, recents, requestAccess, roots, type Doc, type Entry, type Kind } from '../lib/native';
+  import type { IconName } from '../lib/icons';
+  import Menu from '../lib/Menu.svelte';
+  import { clearRecents, hasAccess, list, openPath, openRecent, pick, recents, requestAccess, roots, search, library, thumbUrl, type Doc, type Entry, type Kind, type Recent, type Shelf } from '../lib/native';
+  import { progressOf } from '../lib/place';
+  import { asGrid, pins, setGrid, setSortOrder, sortOrder, togglePin, type Sort } from '../lib/prefs';
 
   let { folder = $bindable(), onopen }: { folder: string | null; onopen: (doc: Doc) => void } = $props();
 
   const storage = roots();
   const main = storage[0].path;
   const usual = [['Download', 'Downloads'], ['Documents', 'Documents'], ['DCIM', 'Camera'], ['Pictures', 'Pictures'], ['Movies', 'Movies']];
+  const sorts: [Sort, string][] = [['newest', 'Newest first'], ['name', 'Name'], ['size', 'Largest first']];
+
+  const shelves: [Shelf, string, IconName, Kind][] = [
+    ['comics', 'Comics', 'book', 'comic'],
+    ['documents', 'Documents', 'file', 'word'],
+    ['pictures', 'Pictures', 'image', 'image'],
+    ['videos', 'Videos', 'play', 'video'],
+  ];
 
   let access = $state(hasAccess());
   let recent = $state.raw(recents());
   let entries = $state.raw<Entry[] | null>(null);
   let shortcuts = $state.raw<{ name: string; path: string }[]>([]);
+  let pinned = $state.raw(pins());
+  let query = $state(lastQuery); // null while not searching
+  let found = $state.raw<Entry[] | null>(null);
+  let sort = $state(sortOrder());
+  let grid = $state(asGrid());
+  let menu = $state(false);
   let box = $state<HTMLElement>();
 
-  const title = $derived(folder === null ? 'Jhalak' : (storage.find((r) => r.path === folder)?.name ?? folder.slice(folder.lastIndexOf('/') + 1)));
+  // A library shelf is browsed like a folder, under the name "library:<shelf>"
+  const shelfOf = (to: string | null) => shelves.find(([id]) => to === `library:${id}`);
+  const shelf = $derived(shelfOf(folder));
+  const isRoot = $derived(storage.some((r) => r.path === folder));
+  const title = $derived(folder === null ? 'Jhalak' : (shelf?.[1] ?? storage.find((r) => r.path === folder)?.name ?? folder.slice(folder.lastIndexOf('/') + 1)));
+  const isPinned = $derived(pinned.some((p) => p.path === folder));
+
+  const isMedia = (e: Entry) => e.kind === 'image' || e.kind === 'video';
+  const folders = $derived(entries?.filter((e) => e.dir) ?? []);
+  const files = $derived.by(() => {
+    const all = entries?.filter((e) => !e.dir) ?? [];
+    return all.sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name, undefined, { numeric: true });
+      return sort === 'size' ? b.size - a.size : b.modified - a.modified;
+    });
+  });
+  const media = $derived(grid ? files.filter(isMedia) : []);
+  const comics = $derived(grid ? files.filter((e) => e.kind === 'comic') : []);
+  const others = $derived(grid ? files.filter((e) => !isMedia(e) && e.kind !== 'comic') : files);
+  // A folder of nothing but pictures may well be a chapter
+  const readable = $derived(!shelf && !folders.length && files.length > 1 && files.every((e) => e.kind === 'image'));
+
+  const resumable = $derived(recent.find((r) => { const p = progressOf(r.key); return p > 0 && p < 0.98; }));
 
   export function refresh() {
     access = hasAccess();
     recent = recents();
-    entries = access && folder !== null ? list(folder) : null;
+    pinned = pins();
+    const open = shelfOf(folder);
+    entries = !access || folder === null ? null : open ? library(open[0]) : list(folder);
     const top = access ? (list(main) ?? []) : [];
     shortcuts = usual.flatMap(([dir, name]) => top.filter((e) => e.dir && e.name === dir).map((e) => ({ name, path: e.path })));
   }
 
-  function go(to: string | null) {
-    if (box) places.set(folder ?? '', box.scrollTop);
+  $effect(() => {
+    lastQuery = query;
+    const text = query?.trim();
+    const within = folder ?? '';
+    if (!text) {
+      found = null;
+      return;
+    }
+    // A shelf is already all here
+    if (shelfOf(folder)) {
+      found = entries?.filter((e) => e.name.toLowerCase().includes(text.toLowerCase())).slice(0, 200) ?? [];
+      return;
+    }
+    const wait = setTimeout(() => (found = search(text, within)), 200);
+    return () => clearTimeout(wait);
+  });
+
+  function show(to: string | null) {
     folder = to;
     refresh();
     requestAnimationFrame(() => box && (box.scrollTop = places.get(folder ?? '') ?? 0));
   }
 
-  /** One folder up. False at the top. */
+  function go(to: string) {
+    if (box) places.set(folder ?? '', box.scrollTop);
+    before.push(folder);
+    places.delete(to);
+    query = null;
+    show(to);
+  }
+
+  /** Back to where the user came from. False on the first screen. */
   export function up(): boolean {
+    if (query !== null) {
+      query = null;
+      return true;
+    }
     if (folder === null) return false;
-    places.delete(folder);
-    go(storage.some((r) => r.path === folder) ? null : folder.slice(0, folder.lastIndexOf('/')));
+    show(before.pop() ?? null);
     return true;
   }
 
-  function show(opened: ReturnType<typeof openPath>) {
+  function open(opened: ReturnType<typeof openPath>) {
     if (!opened) return;
     if ('error' in opened) {
       say(opened.error, true);
@@ -57,7 +128,40 @@
     onopen(opened);
   }
 
-  const badge = (kind: Kind, name: string) => ({ kind, label: (extOf(name) || 'file').slice(0, 4) });
+  const openEntry = (e: Entry) => (e.dir ? go(e.path) : open(openPath(e.path)));
+
+  function pin(path: string) {
+    say(togglePin(path) ? 'Pinned to the first screen' : 'Unpinned');
+    pinned = pins();
+  }
+
+  /** The folder a path is in, as shown to the user. */
+  function where(path: string) {
+    const parent = path.slice(0, path.lastIndexOf('/'));
+    const root = storage.find((r) => path.startsWith(`${r.path}/`));
+    if (!root) return parent;
+    return parent === root.path ? root.name : parent.slice(root.path.length + 1);
+  }
+
+  interface Mark { kind: Kind; label: string; thumb?: string }
+  const mark = (kind: Kind, name: string, path?: string, modified?: number): Mark => ({
+    kind,
+    label: (extOf(name) || 'file').slice(0, 4),
+    thumb: path && (kind === 'image' || kind === 'video' || kind === 'comic') ? thumbUrl(path, modified) : undefined,
+  });
+  const entryMark = (e: Entry) => mark(e.kind as Kind, e.name, e.path, e.modified);
+
+  const recentMark = (item: Recent) => mark(item.kind, item.name, item.key.startsWith('/') ? item.key : undefined);
+
+  function read(key: string) {
+    const part = progressOf(key);
+    if (!part) return '';
+    return part >= 0.98 ? 'Read' : `${Math.max(1, Math.round(part * 100))}% read`;
+  }
+
+  const coverName = (name: string) => name.replace(/\.(cbz|cbr)$/i, '');
+
+  const remove = (event: Event) => (event.currentTarget as HTMLElement).remove();
 
   onMount(() => {
     refresh();
@@ -66,17 +170,38 @@
 </script>
 
 <header>
-  {#if folder === null}
-    <img src="logo.svg" alt="" width="30" height="30" />
+  {#if query !== null}
+    <button class="icon-btn" aria-label="Close search" onclick={up}><Icon name="back" /></button>
+    <input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="Search by name" placeholder={folder === null ? 'Search all files' : shelf ? `Search ${title.toLowerCase()}` : 'Search this folder'} bind:value={query} {@attach (input) => input.focus()} />
   {:else}
-    <button class="icon-btn" aria-label="Up one folder" onclick={up}><Icon name="back" /></button>
+    {#if folder === null}
+      <img src="logo.svg" alt="" width="30" height="30" />
+    {:else}
+      <button class="icon-btn" aria-label="Back" onclick={up}><Icon name="back" /></button>
+    {/if}
+    <h1 class={{ brand: folder === null }}>{title}</h1>
+    {#if access}
+      <button class="icon-btn" aria-label="Search" onclick={() => (query = '')}><Icon name="search" /></button>
+    {/if}
+    {#if folder === null}
+      <button class="icon-btn" aria-label="Open with the system picker" onclick={pick}><Icon name="open" /></button>
+    {:else if access}
+      {#if !isRoot && !shelf}
+        <button class={['icon-btn', { on: isPinned }]} aria-label={isPinned ? 'Unpin this folder' : 'Pin this folder'} aria-pressed={isPinned} onclick={() => pin(folder!)}><Icon name="pin" /></button>
+      {/if}
+      <button class="icon-btn" aria-label="Sort and view" onclick={() => (menu = true)}><Icon name="more" /></button>
+    {/if}
   {/if}
-  <h1 class={{ brand: folder === null }}>{title}</h1>
-  <button class="icon-btn" aria-label="Open with the system picker" onclick={pick}><Icon name="open" /></button>
 </header>
 
 <main bind:this={box}>
-  {#if folder === null}
+  {#if query !== null}
+    {#each found ?? [] as e (e.path)}
+      {@render row(e.name, e.dir ? null : entryMark(e), where(e.path), () => openEntry(e))}
+    {:else}
+      <p class="empty">{found ? 'Nothing has that in its name.' : 'Type part of a file name.'}</p>
+    {/each}
+  {:else if folder === null}
     {#if !access}
       <section class="ask">
         <h2>Browse your files</h2>
@@ -86,20 +211,56 @@
       </section>
     {/if}
 
+    {#if resumable}
+      {const part = $derived(progressOf(resumable.key))}
+      {const face = $derived(recentMark(resumable))}
+      <button class="resume" onclick={() => open(openRecent(resumable.key))}>
+        <span class="mark" data-kind={face.kind}>
+          {face.label}
+          {#if face.thumb}<img src={face.thumb} alt="" onerror={remove} />{/if}
+        </span>
+        <span class="text">
+          <small>Continue reading</small>
+          <span class="name" dir="auto">{resumable.name}</span>
+          <span class="bar"><span style:width="{part * 100}%"></span></span>
+          <small>{read(resumable.key)}</small>
+        </span>
+      </button>
+    {/if}
+
+    {#if access && pinned.length}
+      <div class="head"><h2>Pinned</h2></div>
+      {#each pinned as p (p.path)}
+        {@render row(p.name, null, where(p.path), () => go(p.path), () => pin(p.path))}
+      {/each}
+    {/if}
+
+    {#if access}
+      <div class="head"><h2>Library</h2></div>
+      <div class="shelves">
+        {#each shelves as [id, label, icon, kind] (id)}
+          <button onclick={() => go(`library:${id}`)}>
+            <span class="mark" data-kind={kind}><Icon name={icon} /></span>
+            {label}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
     {#if recent.length}
       <div class="head">
         <h2>Recent</h2>
         <button onclick={() => { clearRecents(); refresh(); }}>Clear</button>
       </div>
-      {#each recent.slice(0, 8) as item (item.key)}
-        {@render row(item.name, badge(item.kind, item.name), '', () => show(openRecent(item.key)))}
+      {#each recent.slice(0, 6) as item (item.key)}
+        {@render row(item.name, recentMark(item), read(item.key), () => open(openRecent(item.key)))}
       {/each}
     {/if}
 
     {#if access}
       <div class="head"><h2>Folders</h2></div>
       {#each shortcuts as s (s.path)}
-        {@render row(s.name, null, '', () => go(s.path))}
+        {@render row(s.name, null, '', () => go(s.path), () => pin(s.path))}
       {/each}
       {#each storage as r (r.path)}
         {@render row(r.name, null, '', () => go(r.path))}
@@ -108,24 +269,75 @@
   {:else if !access}
     <p class="empty">Access to files was turned off.</p>
   {:else if entries === null}
-    <p class="empty">Android does not let apps read this folder.</p>
+    <p class="empty">This folder cannot be read.</p>
   {:else}
-    {#each entries as e (e.path)}
-      {#if e.dir}
-        {@render row(e.name, null, readableDate(e.modified), () => go(e.path))}
-      {:else}
-        {@render row(e.name, badge(e.kind as Kind, e.name), `${readableSize(e.size)} · ${readableDate(e.modified)}`, () => show(openPath(e.path)))}
-      {/if}
-    {:else}
-      <p class="empty">This folder is empty.</p>
+    {#each folders as e (e.path)}
+      {@render row(e.name, null, readableDate(e.modified), () => go(e.path), () => pin(e.path))}
     {/each}
+    {#if readable}
+      <button class="btn as-comic" onclick={() => open(openPath(folder!))}><Icon name="book" size={18} /> Read these pictures as a comic</button>
+    {/if}
+    {#each others as e (e.path)}
+      {@render row(e.name, entryMark(e), [shelf ? where(e.path) : readableSize(e.size), readableDate(e.modified), read(e.path)].filter(Boolean).join(' · '), () => open(openPath(e.path)))}
+    {/each}
+    {#if comics.length}
+      {#if folders.length || others.length}
+        <div class="head"><h2>Comics</h2></div>
+      {/if}
+      <div class="grid covers">
+        {#each comics as e (e.path)}
+          {const part = $derived(progressOf(e.path))}
+          <button class="cover" onclick={() => open(openPath(e.path))}>
+            <span class="tile">
+              <span class="mark" data-kind="comic">{extOf(e.name)}</span>
+              <img src={thumbUrl(e.path, e.modified)} alt="" loading="lazy" onerror={remove} />
+              {#if part}<span class="bar"><span style:width="{part * 100}%"></span></span>{/if}
+            </span>
+            <span class="name" dir="auto">{coverName(e.name)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if media.length}
+      {#if folders.length || others.length || comics.length}
+        <div class="head"><h2>Pictures and videos</h2></div>
+      {/if}
+      <div class="grid">
+        {#each media as e (e.path)}
+          <button class="tile" aria-label={e.name} onclick={() => open(openPath(e.path))}>
+            <span class="mark" data-kind={e.kind}>{extOf(e.name)}</span>
+            <img src={thumbUrl(e.path, e.modified)} alt="" loading="lazy" onerror={remove} />
+            {#if e.kind === 'video'}<span class="play"></span>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if !entries.length}
+      <p class="empty">{shelf ? `No ${title.toLowerCase()} on this phone yet.` : 'This folder is empty.'}</p>
+    {/if}
   {/if}
 </main>
 
-{#snippet row(name: string, mark: { kind: Kind; label: string } | null, detail: string, open: () => void)}
-  <button class="row" onclick={open}>
+{#if menu}
+  <Menu onclose={() => (menu = false)}>
+    <p>Sort files by</p>
+    {#each sorts as [value, label] (value)}
+      <button role="radio" aria-checked={sort === value} onclick={() => { sort = value; setSortOrder(value); menu = false; }}>{label}</button>
+    {/each}
+    <p>Pictures, videos and comics as</p>
+    {#each [[true, 'Grid'], [false, 'List']] as const as [value, label] (label)}
+      <button role="radio" aria-checked={grid === value} onclick={() => { grid = value; setGrid(value); menu = false; }}>{label}</button>
+    {/each}
+  </Menu>
+{/if}
+
+{#snippet row(name: string, mark: Mark | null, detail: string, act: () => void, hold?: () => void)}
+  <button class="row" onclick={act} oncontextmenu={(e) => { e.preventDefault(); hold?.(); }}>
     {#if mark}
-      <span class="mark" data-kind={mark.kind}>{mark.label}</span>
+      <span class="mark" data-kind={mark.kind}>
+        {mark.label}
+        {#if mark.thumb}<img src={mark.thumb} alt="" loading="lazy" onerror={remove} />{/if}
+      </span>
     {:else}
       <span class="mark folder"><Icon name="folder" /></span>
     {/if}
@@ -138,10 +350,11 @@
 {/snippet}
 
 <style>
-  header { flex: none; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 0 6px 0 16px; background: var(--titlebar); }
-  header:has(.icon-btn + h1) { padding-left: 4px; }
-  h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  h1.brand { font: 24px/1.2 Gloock, serif; }
+  header { flex: none; display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 0 6px 0 16px; background: var(--titlebar); }
+  header:has(> .icon-btn:first-child) { padding-left: 4px; }
+  header input { flex: 1; min-width: 0; }
+  h1 { flex: 1; min-width: 0; margin: 0 0 0 6px; font-size: 17px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1.brand { font: 25px/1.3 Righteous, sans-serif; }
   main { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 24px; }
   .head { display: flex; align-items: center; justify-content: space-between; margin: 18px 8px 4px; }
   .head h2 { margin: 0; font: 19px Gloock, serif; }
@@ -153,18 +366,46 @@
   .row:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
   .name { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-align: left; }
-  small { font-size: 12px; color: var(--muted); }
+  small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .more { color: var(--muted); }
   .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
+
   .mark {
-    width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px;
+    position: relative; overflow: hidden; width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 12px;
     font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #fff; background: #5d5478;
   }
+  .mark img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .folder { background: var(--chip); color: var(--accent); }
+  [data-kind='comic'] { background: #8a3fb8; }
+
+  .resume { display: flex; align-items: center; gap: 14px; width: calc(100% - 8px); margin: 8px 4px 0; padding: 12px; border: 1px solid var(--glass-line); border-radius: 18px; background: var(--panel); text-align: left; }
+  .resume .mark { width: 62px; height: 84px; }
+  .resume small:first-child { color: var(--accent); }
+  .bar { display: block; height: 3px; margin: 6px 0 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .shelves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 4px; }
+  .shelves button { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px; border: 1px solid var(--glass-line); border-radius: 16px; background: var(--panel); text-align: left; }
+  .shelves button:active, .resume:active, .cover:active { opacity: 0.7; }
+  .shelves .mark { width: 38px; height: 38px; }
+  .as-comic { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 8px); margin: 6px 4px; }
   [data-kind='pdf'] { background: #b9346f; }
   [data-kind='word'], [data-kind='doc'] { background: #5b3fd1; }
   [data-kind='sheet'] { background: #157a60; }
   [data-kind='slides'], [data-kind='ppt'] { background: #b35a22; }
   [data-kind='image'] { background: #2f6fb8; }
   [data-kind='video'] { background: #b52c52; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 3px; margin-top: 6px; }
+  .tile { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--chip); }
+  .tile:active { opacity: 0.7; }
+  .tile .mark { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .covers { gap: 12px 8px; }
+  .cover { min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; }
+  .cover .tile { display: block; aspect-ratio: 2 / 3; }
+  .cover .tile img { object-position: top; }
+  .cover .name { margin-top: 4px; font-size: 12.5px; line-height: 1.3; }
+  .cover .bar { position: absolute; inset: auto 6px 6px; margin: 0; background: rgba(0, 0, 0, 0.6); }
+  .play { position: absolute; left: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 50%; background: rgba(18, 10, 36, 0.72); }
+  .play::after { content: ''; position: absolute; left: 9px; top: 7px; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent #fff; }
 </style>

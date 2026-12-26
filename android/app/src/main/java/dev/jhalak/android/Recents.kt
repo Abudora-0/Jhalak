@@ -26,11 +26,11 @@ object Recents {
     }
 
     fun list(context: Context): JSONArray =
-        JSONArray(read(context).filter { val key = it.getString("key"); key.startsWith("content:") || File(key).isFile })
+        JSONArray(read(context).filter { val key = it.getString("key"); key.startsWith("content:") || File(key).exists() })
 
     fun open(context: Context, key: String): Doc? =
         if (key.startsWith("content:")) Docs.fromUri(context, Uri.parse(key), null)?.takeIf { doc -> runCatching { doc.open(context).close() }.isSuccess }
-        else File(key).takeIf { it.isFile }?.let(Docs::fromFile)
+        else File(key).takeIf { it.isFile || Comics.hasPages(it) }?.let(Docs::fromFile)
 
     fun clear(context: Context) = prefs(context).edit().clear().apply()
 }

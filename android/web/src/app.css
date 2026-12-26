@@ -79,10 +79,16 @@ input[type='checkbox']:checked {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12l5 5L20 7' fill='none' stroke='white' stroke-width='4'/%3E%3C/svg%3E");
 }
 
+input[type='range'] { appearance: none; height: 36px; margin: 0; background: transparent; }
+input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--accent); }
+
 /* The area under the top bar, for every view */
 .stage { flex: 1; min-height: 0; position: relative; }
 /* the gutter is reserved up front, so a page sized to the width never scrolls sideways */
 .scroller { position: absolute; inset: 0; overflow: auto; scrollbar-gutter: stable; touch-action: pan-x pan-y; }
+::highlight(found) { background: rgba(255, 196, 40, 0.45); }
+::highlight(found-now) { background: rgba(255, 128, 20, 0.7); }
 .notice { padding: 8px 14px; font-size: 13px; background: var(--chip); }
 .waiting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--muted); }
 .waiting h2 { margin: 0; font: 24px/1.25 Gloock, serif; color: var(--text); }

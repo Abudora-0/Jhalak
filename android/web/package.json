@@ -26,6 +26,7 @@
     "@fontsource-variable/readex-pro": "^6.0.0",
     "@fontsource/carlito": "^6.0.0",
     "@fontsource/gloock": "^6.0.0",
+    "@fontsource/righteous": "^6.0.0",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
     "docx-preview": "^0.4.1",

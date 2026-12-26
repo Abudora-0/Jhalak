@@ -9,6 +9,7 @@ import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 
@@ -21,6 +22,8 @@ object Page {
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .addPathHandler("/doc/") { id -> Docs.get(id)?.let { document(context, it) } ?: missing() }
         .addPathHandler("/rel/") { path -> beside(context, path) ?: missing() }
+        .addPathHandler("/page/") { path -> page(context, path) ?: missing() }
+        .addPathHandler("/thumb/") { path -> thumbnail(context, path) ?: missing() }
         .build()
 
     fun missing() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -30,6 +33,45 @@ object Page {
         if (extension == "heic" || extension == "heif") response("image/jpeg", jpeg(doc.open(context)))
         else response(mimeOf(extension), doc.open(context))
     }.getOrNull()
+
+    private fun thumbnail(context: Context, path: String): WebResourceResponse? {
+        val file = File(path).canonicalFile
+        if (!file.path.startsWith("/storage/")) return null
+        val pictured = if (file.isDirectory) Comics.hasPages(file) else file.isFile && Kind.of(file.name) in listOf(Kind.IMAGE, Kind.VIDEO, Kind.COMIC)
+        if (!pictured) return null
+        // Made when read, off the thread that answers requests, so tiles do not wait for each other
+        val data = object : InputStream() {
+            private val real by lazy { Thumbs.of(context, file).inputStream() }
+            override fun read() = attempt { real.read() }
+            override fun read(buffer: ByteArray, offset: Int, length: Int) = attempt { real.read(buffer, offset, length) }
+            override fun close() {
+                runCatching { real.close() }
+            }
+        }
+        return response("image/jpeg", data)
+    }
+
+    /** One page of an open comic: "<id>/<number>". */
+    private fun page(context: Context, path: String): WebResourceResponse? = runCatching {
+        val doc = Docs.get(path.substringBefore('/'))?.takeIf { it.kind == Kind.COMIC }
+        doc?.let {
+            val pages = Comics.pages(context, it)
+            val index = path.substringAfter('/').toInt()
+            val extension = Kind.extensionOf(pages.names[index])
+            if (extension == "heic" || extension == "heif") response("image/jpeg", jpeg(pages.open(index)))
+            else response(mimeOf(extension), pages.open(index))
+        }
+    }.getOrNull()
+
+    // A file that cannot be decoded must fail as a broken picture, not as a crash
+    private fun <T> attempt(read: () -> T): T =
+        try {
+            read()
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException(e)
+        }
 
     /** A picture a Markdown file links to, from its own folder or below. */
     private fun beside(context: Context, path: String): WebResourceResponse? {

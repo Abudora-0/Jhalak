@@ -2,11 +2,13 @@
   import { onMount, untrack } from 'svelte';
   import { ask, say } from '../lib/dialog.svelte';
   import { makeEditor, openSearchPanel, redo, undo } from '../lib/editor';
+  import { textFinder } from '../lib/find';
   import { readableSize } from '../lib/format';
   import { guard } from '../lib/guard';
   import Icon from '../lib/Icon.svelte';
   import { bytesOf, save, type Doc, type Saved } from '../lib/native';
   import { pinch } from '../lib/pinch';
+  import { remember, resume } from '../lib/place';
   import { decode, encode, type Decoded } from '../lib/text';
   import TopBar from '../lib/TopBar.svelte';
   import './markdown.css';
@@ -28,6 +30,7 @@
   let article = $state<HTMLElement>();
   let editor: ReturnType<typeof makeEditor> | undefined;
   let clean = '';
+  const finder = textFinder(() => article);
 
   const text = () => editor?.view.state.doc.toString() ?? source!.text.replaceAll('\r\n', '\n');
 
@@ -49,12 +52,19 @@
     if (!source || !host || editor) return;
     editor = makeEditor(host, source.text, current.name, () => (dirty = editor!.view.state.doc.toString() !== clean));
     editor.wrap(untrack(() => wrap));
+    if (!markdown) {
+      remember(doc)(editor.view.scrollDOM);
+      resume(doc, editor.view.scrollDOM);
+    }
   });
 
   $effect(() => {
     if (!preview || !source || !article) return;
     const target = article;
-    import('../lib/markdown').then(({ render }) => target.replaceChildren(render(untrack(text), doc.id)));
+    import('../lib/markdown').then(({ render }) => {
+      target.replaceChildren(render(untrack(text), doc.id));
+      resume(doc, target.parentElement!);
+    });
   });
 
   $effect(() => {
@@ -120,7 +130,7 @@
   }
 </script>
 
-<TopBar name={current.name} detail={editing ? (dirty ? 'Edited' : 'Editing') : source && !source.editable ? 'Read only' : ''} {onback}>
+<TopBar name={current.name} detail={editing ? (dirty ? 'Edited' : 'Editing') : source && !source.editable ? 'Read only' : ''} {onback} finder={preview && source ? finder : undefined} shared={editing || (markdown && !preview) ? undefined : current.id}>
   {#if source}
     {#if editing && !preview}
       <button class="icon-btn" aria-label="Undo" onclick={() => editor && undo(editor.view)}><Icon name="undo" /></button>
@@ -152,7 +162,7 @@
     <div class="waiting">Opening…</div>
   {:else}
     {#if preview}
-      <div class="scroller" {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 0.8, max: 3 })}>
+      <div class="scroller" {@attach remember(doc)} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 0.8, max: 3 })}>
         <!-- Links inside the file scroll to their heading -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <article

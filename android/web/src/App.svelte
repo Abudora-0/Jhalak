@@ -3,6 +3,7 @@
   import { say } from './lib/dialog.svelte';
   import { guard } from './lib/guard';
   import { boot, close, setBars, type Doc } from './lib/native';
+  import { viewer } from './lib/open';
   import Overlays from './lib/Overlays.svelte';
   import TopBar from './lib/TopBar.svelte';
   import Home from './views/Home.svelte';
@@ -24,11 +25,12 @@
     markdown: () => import('./views/Text.svelte'),
     text: () => import('./views/Text.svelte'),
     image: () => import('./views/Picture.svelte'),
+    comic: () => import('./views/Comic.svelte'),
   };
   const view = $derived(doc && doc.kind !== 'video' && doc.kind !== 'other' ? viewers[doc.kind] : null);
 
   $effect(() => {
-    const light = !!doc && doc.kind !== 'image';
+    const light = !!doc && doc.kind !== 'image' && doc.kind !== 'comic';
     document.documentElement.classList.toggle('light', light);
     setBars(light);
   });
@@ -42,7 +44,7 @@
 
   /** The Android back button. False lets Android close the window. */
   function hardwareBack(): boolean {
-    const open = document.querySelector('dialog[open]');
+    const open = document.querySelector('dialog[open], [data-closable]');
     if (open) {
       open.dispatchEvent(new Event('cancel', { cancelable: true }));
       return true;
@@ -54,6 +56,7 @@
   }
 
   onMount(() => {
+    viewer.show = (next) => (doc = next);
     Object.assign(window, {
       jhalakBack: hardwareBack,
       jhalakOpen: (opened: Doc) => (doc = opened),

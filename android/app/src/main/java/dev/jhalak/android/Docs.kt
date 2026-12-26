@@ -45,7 +45,9 @@ object Docs {
         return doc
     }
 
+    /** A folder of pictures opens as a comic. */
     fun fromFile(file: File): Doc {
+        if (file.isDirectory) return add(Uri.fromFile(file), file.name, Kind.COMIC, 0, file)
         val kind = Kind.sniff(Kind.of(file.name), file.name) { file.inputStream() }
         return add(Uri.fromFile(file), file.name, kind, file.length(), file)
     }

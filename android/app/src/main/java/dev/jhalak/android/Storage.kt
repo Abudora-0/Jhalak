@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,6 +14,16 @@ import java.text.Collator
 
 /** The folder browser and safe writing. */
 object Storage {
+    private const val MOST_FOUND = 200
+    private const val MOST_SHELVED = 3000
+
+    private val shelves = mapOf(
+        "comics" to listOf(Kind.COMIC),
+        "documents" to listOf(Kind.PDF, Kind.WORD, Kind.DOC, Kind.SHEET, Kind.SLIDES, Kind.PPT),
+        "pictures" to listOf(Kind.IMAGE),
+        "videos" to listOf(Kind.VIDEO),
+    )
+
     fun hasAccess(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
         else context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
@@ -37,19 +48,56 @@ object Storage {
         val entries = JSONArray()
         files.filter { !it.name.startsWith(".") }
             .sortedWith(compareBy<File> { !it.isDirectory }.then(order))
-            .forEach {
-                val dir = it.isDirectory
-                entries.put(
-                    JSONObject()
-                        .put("name", it.name)
-                        .put("path", it.path)
-                        .put("dir", dir)
-                        .put("size", if (dir) 0 else it.length())
-                        .put("modified", it.lastModified())
-                        .put("kind", if (dir) "folder" else Kind.of(it.name).id),
-                )
-            }
+            .forEach { entries.put(entry(it)) }
         return entries
+    }
+
+    private fun entry(file: File): JSONObject {
+        val dir = file.isDirectory
+        return JSONObject()
+            .put("name", file.name)
+            .put("path", file.path)
+            .put("dir", dir)
+            .put("size", if (dir) 0 else file.length())
+            .put("modified", file.lastModified())
+            .put("kind", if (dir) "folder" else Kind.of(file.name).id)
+    }
+
+    /** Names holding [text], in [folder] and below or anywhere, newest first. Asks Android's file index. */
+    fun search(context: Context, text: String, folder: String?): JSONArray {
+        fun literal(value: String) = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        var where = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\'"
+        val values = mutableListOf("%${literal(text)}%")
+        if (folder != null) {
+            where += " AND ${MediaStore.MediaColumns.DATA} LIKE ? ESCAPE '\\'"
+            values.add("${literal(folder)}/%")
+        }
+        return query(context, where, values, MOST_FOUND)
+    }
+
+    /** Every file of one sort on the phone, newest first, for the library. */
+    fun library(context: Context, shelf: String): JSONArray {
+        val extensions = shelves[shelf].orEmpty().flatMap(Kind::extensionsOf)
+        if (extensions.isEmpty()) return JSONArray()
+        val where = extensions.joinToString(" OR ", "(", ")") { "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" }
+        return query(context, where, extensions.map { "%.$it" }, MOST_SHELVED)
+    }
+
+    private fun query(context: Context, where: String, values: List<String>, most: Int): JSONArray {
+        val found = JSONArray()
+        context.contentResolver.query(
+            MediaStore.Files.getContentUri("external"),
+            arrayOf(MediaStore.MediaColumns.DATA),
+            where,
+            values.toTypedArray(),
+            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+        )?.use {
+            while (found.length() < most && it.moveToNext()) {
+                val file = File(it.getString(0) ?: continue)
+                if (file.isFile && !file.path.contains("/.")) found.put(entry(file))
+            }
+        }
+        return found
     }
 
     /** "2" before "10", as file managers sort. */
@@ -76,12 +124,18 @@ object Storage {
         return (a.length - i) - (b.length - j)
     }
 
-    /** Files of one kind beside [file], in the order the browser shows them. */
-    fun siblings(file: File, kind: Kind): List<File> =
-        file.parentFile?.listFiles()
+    /** Files of one kind beside [file], in the order the browser shows them: "name", "newest" or "size". */
+    fun siblings(file: File, kind: Kind, sort: String = "name"): List<File> {
+        val files = file.parentFile?.listFiles()
             ?.filter { it.isFile && !it.name.startsWith(".") && Kind.of(it.name) == kind }
             ?.sortedWith { a, b -> naturally(a.name, b.name) }
-            ?: listOf(file)
+            ?: return listOf(file)
+        return when (sort) {
+            "newest" -> files.sortedByDescending { it.lastModified() }
+            "size" -> files.sortedByDescending { it.length() }
+            else -> files
+        }
+    }
 
     /** "notes copy.md", "notes copy 2.md", ... */
     fun copyName(file: File): File {

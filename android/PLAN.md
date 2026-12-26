@@ -1,7 +1,7 @@
 # Jhalak for Android: plan
 
 One offline app that opens PDF, Word, PowerPoint, Excel, Markdown, code and text,
-pictures and video, with no ads, no accounts and no INTERNET permission.
+pictures, video and comics, with no ads, no accounts and no INTERNET permission.
 
 ## Stack
 
@@ -37,7 +37,8 @@ streams, uses the hardware decoders, and can switch audio and subtitle tracks.
 | Code and text | CodeMirror 6 | MIT |
 | Pictures | WebView; HEIC through Android's decoder | |
 | Video | androidx.media3 | Apache-2.0 |
-| Fonts | Readex Pro, Gloock; Carlito in place of Calibri | OFL-1.1 |
+| Comics .cbz | Android's zip and image readers, own reader page | |
+| Fonts | Readex Pro, Gloock, Righteous for the wordmark; Carlito in place of Calibri | OFL-1.1 |
 
 Each viewer is its own chunk, so opening one type never loads another's engine.
 
@@ -46,6 +47,18 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
 - **Own picker:** a folder browser with recents. It needs Android's "All files
   access", asked for on the first screen. Without it, the system picker still
   works and opens one file at a time.
+- **Browsing:** pictures and videos show as a grid of thumbnails, made by
+  Android and cached. Folders can be pinned to the first screen (pin button
+  or long press). Files sort by newest, name or size, and can be searched by
+  name through Android's media index.
+- **Reading:** documents have find in file, share, and reopen where they
+  were left.
+- **Comics:** a CBZ or a folder of pictures. Three modes: long strip (webtoon,
+  manhwa, manhua), manga (right to left) and pages (left to right). Long strips
+  are picked by the shape of the pages, the choice is kept per series. Only the
+  pages near the screen are loaded. CBR (RAR) is not read.
+- **Library:** the first screen has Comics, Documents, Pictures and Videos from
+  the whole phone, pinned folders, and the last unfinished file to continue.
 - **Open with:** `VIEW` intents for all the types above. Each file opened from
   another app gets its own screen, and Back returns to that app.
 - **Safety:** everything opens read-only. Text, code and Markdown have an Edit
@@ -78,8 +91,10 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
 2. PDF, Markdown, code and text with Edit, Word, Excel, pictures.
 3. Video player with gestures (brightness, volume, seek).
 4. PowerPoint and old Office text. Debug APK tested on the emulator.
-5. Next, after the owner has tried it on a phone: fixes, search in PDF and
-   Word, PDF tools (highlight, sign, fill forms), picture editing.
+5. After the owner tried it on a phone: thumbnail grid, pinned folders, a
+   compact video player, search, find in file, share, reading position.
+   Comic reader and library.
+   Later: PDF tools (highlight, sign, fill forms), picture editing, CBR.
 6. Release (needs the owner's OK): signing key, shrunk build,
    third-party licence notices inside the app, size check.
 

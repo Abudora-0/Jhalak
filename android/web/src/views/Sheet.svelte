@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { WorkBook } from 'xlsx';
+  import { textFinder } from '../lib/find';
   import { bytesOf, type Doc } from '../lib/native';
   import { pinch } from '../lib/pinch';
   import TopBar from '../lib/TopBar.svelte';
@@ -17,6 +18,8 @@
   let zoom = $state(1);
   let picked = $state.raw<Cell | null>(null);
   let box = $state<HTMLElement>();
+  // Looks through the rows of the sheet on screen
+  const finder = textFinder(() => box?.querySelector('tbody') ?? undefined);
 
   // Hidden sheets stay hidden
   const names = $derived(book ? book.SheetNames.filter((_, i) => !book!.Workbook?.Sheets?.[i]?.Hidden) : []);
@@ -28,6 +31,7 @@
     limit = STEP;
     picked = null;
     box?.scrollTo(0, 0);
+    finder.clear();
   }
 
   onMount(() => {
@@ -44,7 +48,7 @@
   }
 </script>
 
-<TopBar name={doc.name} {onback} />
+<TopBar name={doc.name} {onback} shared={doc.id} finder={view?.rows.length ? finder : undefined} />
 {#if view?.cut}<div class="notice">Only the first 100 columns are shown.</div>{/if}
 <div class="stage">
   {#if failure}

@@ -28,6 +28,7 @@
         android:padding="16dp"
         android:visibility="gone" />
 
+    <!-- Only the bars and buttons take touches, the rest goes to the gestures underneath -->
     <FrameLayout
         android:id="@+id/controls"
         android:layout_width="match_parent"
@@ -35,11 +36,13 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
             android:background="@drawable/top_shade"
+            android:clickable="true"
             android:gravity="center_vertical"
+            android:minHeight="56dp"
             android:orientation="horizontal"
-            android:paddingEnd="16dp">
+            android:paddingEnd="4dp">
 
             <ImageButton
                 android:id="@+id/back"
@@ -47,137 +50,158 @@
                 android:contentDescription="Back"
                 android:src="@drawable/ic_back" />
 
-            <TextView
-                android:id="@+id/title"
-                style="@style/PlayerText"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="middle"
-                android:singleLine="true" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/title"
+                    style="@style/PlayerText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:singleLine="true" />
+
+                <TextView
+                    android:id="@+id/detail"
+                    style="@style/PlayerText.Time"
+                    android:alpha="0.7" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/detail"
+                android:id="@+id/speed"
                 style="@style/PlayerText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:alpha="0.75" />
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Speed"
+                android:gravity="center"
+                android:text="1x" />
+
+            <ImageButton
+                android:id="@+id/tracks"
+                style="@style/PlayerButton"
+                android:contentDescription="Sound and subtitles"
+                android:src="@drawable/ic_subtitles" />
+
+            <ImageButton
+                android:id="@+id/share"
+                style="@style/PlayerButton"
+                android:contentDescription="Share"
+                android:src="@drawable/ic_share" />
         </LinearLayout>
 
         <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_vertical"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/previous"
+                style="@style/PlayerButton"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/round"
+                android:contentDescription="Previous video"
+                android:src="@drawable/ic_previous" />
+
+            <ImageButton
+                android:id="@+id/play"
+                style="@style/PlayerButton"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_marginHorizontal="32dp"
+                android:background="@drawable/play_button"
+                android:contentDescription="Pause"
+                android:src="@drawable/ic_pause"
+                android:tint="@color/on_accent" />
+
+            <ImageButton
+                android:id="@+id/next"
+                style="@style/PlayerButton"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/round"
+                android:contentDescription="Next video"
+                android:src="@drawable/ic_next" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/bottom"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
-            android:layout_margin="10dp"
-            android:background="@drawable/glass"
+            android:background="@drawable/bottom_shade"
             android:clickable="true"
             android:orientation="vertical"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="6dp">
+            android:paddingHorizontal="4dp"
+            android:paddingBottom="6dp"
+            android:paddingTop="12dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="6dp">
+                android:paddingStart="14dp">
 
                 <TextView
                     android:id="@+id/time"
                     style="@style/PlayerText.Time"
                     android:text="0:00" />
 
-                <SeekBar
-                    android:id="@+id/seek"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:contentDescription="Position"
-                    android:maxHeight="5dp"
-                    android:minHeight="5dp"
-                    android:paddingHorizontal="12dp"
-                    android:progressDrawable="@drawable/seek_track"
-                    android:splitTrack="false"
-                    android:thumb="@drawable/seek_thumb" />
+                <TextView
+                    style="@style/PlayerText.Time"
+                    android:alpha="0.6"
+                    android:paddingHorizontal="4dp"
+                    android:text="/" />
 
                 <TextView
                     android:id="@+id/duration"
                     style="@style/PlayerText.Time"
+                    android:alpha="0.6"
                     android:text="0:00" />
-            </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:layoutDirection="ltr"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/previous"
-                    style="@style/PlayerButton"
-                    android:contentDescription="Previous video"
-                    android:src="@drawable/ic_previous" />
-
-                <ImageButton
-                    android:id="@+id/play"
-                    style="@style/PlayerButton"
-                    android:layout_width="64dp"
-                    android:layout_marginHorizontal="12dp"
-                    android:background="@drawable/play_button"
-                    android:contentDescription="Pause"
-                    android:src="@drawable/ic_pause"
-                    android:tint="@color/on_accent" />
-
-                <ImageButton
-                    android:id="@+id/next"
-                    style="@style/PlayerButton"
-                    android:contentDescription="Next video"
-                    android:src="@drawable/ic_next" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/speed"
-                    style="@style/PlayerText"
+                <Space
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_weight="1"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Speed"
-                    android:gravity="center"
-                    android:text="1x" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
 
                 <ImageButton
-                    android:id="@+id/tracks"
-                    style="@style/PlayerButton.Wide"
-                    android:contentDescription="Sound and subtitles"
-                    android:src="@drawable/ic_subtitles" />
+                    android:id="@+id/lock"
+                    style="@style/PlayerButton"
+                    android:contentDescription="Lock controls"
+                    android:src="@drawable/ic_lock" />
 
                 <ImageButton
                     android:id="@+id/fit"
-                    style="@style/PlayerButton.Wide"
+                    style="@style/PlayerButton"
                     android:contentDescription="Fit or fill"
                     android:src="@drawable/ic_fit" />
 
                 <ImageButton
                     android:id="@+id/rotate"
-                    style="@style/PlayerButton.Wide"
+                    style="@style/PlayerButton"
                     android:contentDescription="Rotate screen"
                     android:src="@drawable/ic_rotate" />
-
-                <ImageButton
-                    android:id="@+id/lock"
-                    style="@style/PlayerButton.Wide"
-                    android:contentDescription="Lock controls"
-                    android:src="@drawable/ic_lock" />
             </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seek"
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:contentDescription="Position"
+                android:maxHeight="4dp"
+                android:minHeight="4dp"
+                android:paddingHorizontal="14dp"
+                android:progressDrawable="@drawable/seek_track"
+                android:splitTrack="false"
+                android:thumb="@drawable/seek_thumb" />
         </LinearLayout>
     </FrameLayout>
 
@@ -200,7 +224,7 @@
         android:layout_height="56dp"
         android:layout_gravity="start|center_vertical"
         android:layout_marginStart="24dp"
-        android:background="@drawable/glass"
+        android:background="@drawable/round"
         android:contentDescription="Unlock controls"
         android:src="@drawable/ic_lock"
         android:visibility="gone" />

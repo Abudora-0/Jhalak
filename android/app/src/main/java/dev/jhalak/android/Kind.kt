@@ -4,7 +4,7 @@ import java.io.InputStream
 
 /** What a file is shown as. The page uses the lower case name. */
 enum class Kind {
-    PDF, WORD, DOC, SHEET, SLIDES, PPT, MARKDOWN, TEXT, IMAGE, VIDEO, OTHER;
+    PDF, WORD, DOC, SHEET, SLIDES, PPT, MARKDOWN, TEXT, IMAGE, VIDEO, COMIC, OTHER;
 
     val id get() = name.lowercase()
 
@@ -12,6 +12,7 @@ enum class Kind {
         private val byExtension: Map<String, Kind> = buildMap {
             fun add(kind: Kind, extensions: String) = extensions.split(' ').forEach { put(it, kind) }
             add(PDF, "pdf")
+            add(COMIC, "cbz cbr")
             add(WORD, "docx docm dotx dotm")
             add(DOC, "doc dot")
             add(SHEET, "xlsx xls xlsm xlsb xltx xltm ods csv tsv")
@@ -32,6 +33,8 @@ enum class Kind {
             )
         }
 
+        fun extensionsOf(kind: Kind) = byExtension.filterValues { it == kind }.keys
+
         fun extensionOf(name: String) = name.substringAfterLast('.', "").lowercase()
 
         /** By name, then by the type the sender named. [OTHER] may still turn out to be text. */
@@ -42,6 +45,7 @@ enum class Kind {
             return when {
                 mime == null -> OTHER
                 mime == "application/pdf" -> PDF
+                mime.contains("comicbook") || mime == "application/x-cbz" || mime == "application/x-cbr" -> COMIC
                 mime.startsWith("video/") -> VIDEO
                 mime.startsWith("image/") -> IMAGE
                 mime == "text/markdown" || mime == "text/x-markdown" -> MARKDOWN

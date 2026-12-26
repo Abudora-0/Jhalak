@@ -1,8 +1,10 @@
 <script lang="ts">
   import { renderAsync } from 'docx-preview';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { textFinder } from '../lib/find';
   import { bytesOf, type Doc } from '../lib/native';
   import { pinch } from '../lib/pinch';
+  import { remember, resume } from '../lib/place';
   import TopBar from '../lib/TopBar.svelte';
 
   let { doc, onback }: { doc: Doc; onback: () => void } = $props();
@@ -14,6 +16,7 @@
   let failure = $state('');
   let fit = $state(1);
   let zoom = $state(1);
+  const finder = textFinder(() => body);
 
   // Bullets name characters of the Symbol and Wingdings fonts, which Android does not have
   const bullets: Record<string, string> = { '\uf0b7': '•', '\uf0a7': '▪', '\uf0d8': '➢', '\uf0fc': '✓', '\uf076': '❖', '\uf0a8': '□' };
@@ -42,6 +45,9 @@
       readableBullets();
       waiting = false;
       measure();
+      // the page is scaled on the next update, and only then has its real height
+      await tick();
+      resume(doc, box!);
     })().catch((e) => {
       waiting = false;
       failure = `This document could not be opened. It may be damaged or protected with a password. (${e.message})`;
@@ -51,10 +57,10 @@
 
 <svelte:window onresize={() => !waiting && !failure && measure()} />
 
-<TopBar name={doc.name} {onback} />
+<TopBar name={doc.name} {onback} shared={doc.id} finder={waiting || failure ? undefined : finder} />
 <div class="stage">
   <div bind:this={styles}></div>
-  <div class="scroller" bind:this={box} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 1, max: 4 })}>
+  <div class="scroller" bind:this={box} {@attach remember(doc)} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 1, max: 4 })}>
     <div class="pages" bind:this={body} style:zoom={fit * zoom}></div>
   </div>
   {#if waiting}<div class="waiting">Opening…</div>{/if}

@@ -45,6 +45,7 @@
       // Swapped in only when ready, so zooming never shows a blank page
       paper.replaceChildren(canvas, words);
       await text.render();
+      words.dataset.ready = ''; // the find bar waits for this
     })().catch(() => {}); // cancelled because the page moved away or the zoom changed
     return () => {
       stale = true;

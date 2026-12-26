@@ -2,6 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { docUrl, siblings, type Doc } from '../lib/native';
   import Icon from '../lib/Icon.svelte';
+  import { pinch } from '../lib/pinch';
+  import { sortOrder } from '../lib/prefs';
   import TopBar from '../lib/TopBar.svelte';
 
   let { doc, onback }: { doc: Doc; onback: () => void } = $props();
@@ -23,13 +25,16 @@
   let height = $state(0);
 
   const shown = $derived(docs[index]);
+  // A long strip would be a sliver if fitted to the screen: it is shown at full width and scrolled
+  const tall = $derived(natural.w > 0 && natural.h / natural.w > 2.5);
+  let zoom = $state(1);
   const side = $derived(turn % 180 !== 0);
   const detail = $derived(
     [docs.length > 1 ? `${index + 1} of ${docs.length}` : '', natural.w && !/\.svg$/i.test(shown.name) ? `${natural.w} × ${natural.h}` : ''].filter(Boolean).join(' · '),
   );
 
   onMount(() => {
-    const folder = siblings(doc.id);
+    const folder = siblings(doc.id, sortOrder());
     docs = folder.docs;
     index = folder.index;
   });
@@ -38,6 +43,7 @@
     scale = 1;
     x = y = slide = 0;
     turn = 0;
+    zoom = 1;
   }
   function step(by: number) {
     if (!docs[index + by]) return;
@@ -137,6 +143,15 @@
     tapTimer = window.setTimeout(() => (bare = !bare), 300);
   }
 
+  // Swiping sideways on a long picture still goes to the next one
+  let from = { x: 0, y: 0 };
+  const touched = (e: TouchEvent) => (from = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY });
+  function lifted(e: TouchEvent) {
+    const dx = e.changedTouches[0].clientX - from.x;
+    const dy = e.changedTouches[0].clientY - from.y;
+    if (zoom === 1 && !e.touches.length && Math.abs(dx) > width / 4 && Math.abs(dx) > 2 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  }
+
   function rotate() {
     turn = (turn + 90) % 360;
     scale = 1;
@@ -144,9 +159,15 @@
   }
 </script>
 
-<div class="stage">
+<div class="stage" bind:clientWidth={width} bind:clientHeight={height}>
+  {#if tall}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="long" onclick={() => (bare = !bare)} ontouchstart={touched} ontouchend={lifted} {@attach pinch({ get: () => zoom, set: (z) => { zoom = z; }, min: 1, max: 5 })}>
+      <div style:width="{zoom * 100}%"><img src={docUrl(shown)} alt={shown.name} /></div>
+    </div>
+  {:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="surface" bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <div class="surface" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     {#key shown.id}
       {#if broken}
         <div class="waiting">This picture could not be shown. It may be damaged.</div>
@@ -165,10 +186,13 @@
       {/if}
     {/key}
   </div>
+  {/if}
   {#if !bare}
     <div class="chrome">
-      <TopBar name={shown.name} {detail} {onback}>
-        <button class="icon-btn" aria-label="Rotate" onclick={rotate}><Icon name="rotate" /></button>
+      <TopBar name={shown.name} {detail} {onback} shared={shown.id}>
+        {#if !tall}
+          <button class="icon-btn" aria-label="Rotate" onclick={rotate}><Icon name="rotate" /></button>
+        {/if}
       </TopBar>
     </div>
   {/if}
@@ -176,8 +200,11 @@
 
 <style>
   .surface { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
-  img { position: absolute; left: 50%; top: 50%; object-fit: contain; }
-  .easing { transition: transform 0.15s ease-out; }
+  .long { position: absolute; inset: 0; overflow: auto; touch-action: pan-x pan-y; }
+  .long div { margin: 0 auto; }
+  .long img { display: block; width: 100%; }
+  .surface img { position: absolute; left: 50%; top: 50%; object-fit: contain; }
+  .surface .easing { transition: transform 0.15s ease-out; }
   .chrome { position: absolute; inset: 0 0 auto; }
   .chrome :global(header) { background: var(--glass); }
 </style>

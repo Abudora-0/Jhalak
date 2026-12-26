@@ -4,7 +4,9 @@
   import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
   import { onMount } from 'svelte';
   import { ask, say } from '../lib/dialog.svelte';
+  import { matches, paint, reveal, type Finder } from '../lib/find';
   import { bytesOf, type Doc } from '../lib/native';
+  import { setProgress } from '../lib/place';
   import { pinch } from '../lib/pinch';
   import TopBar from '../lib/TopBar.svelte';
   import PdfPage from './PdfPage.svelte';
@@ -97,12 +99,66 @@
     }
     page = low + 1;
     localStorage.setItem(place(), String(page));
+    setProgress(doc, page / pdf!.numPages);
   }
 
   function go(to: number) {
     const target = holders()[to - 1];
     if (target) box!.scrollTop = target.offsetTop - GAP;
   }
+
+  // Words are looked for in the text of every page, then marked on the page shown
+  let words: string[] | null = null;
+  let hits: { page: number; nth: number }[] = [];
+  let sought = '';
+
+  async function textOfPages(): Promise<string[]> {
+    const all: string[] = [];
+    for (let i = 1; i <= pdf!.numPages; i++) {
+      const { items } = await (await pdf!.getPage(i)).getTextContent();
+      all.push(items.map((item) => ('str' in item ? item.str : '')).join('').toLowerCase());
+    }
+    return all;
+  }
+
+  /** The text over a page, which is drawn a moment after the page is scrolled to. */
+  async function textOver(number: number): Promise<Element | null> {
+    for (let tries = 0; tries < 60; tries++) {
+      const layer = holders()[number - 1]?.querySelector('.textLayer[data-ready]');
+      if (layer) return layer;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    return null;
+  }
+
+  const finder: Finder = {
+    async find(query) {
+      words ??= await textOfPages();
+      sought = query;
+      const word = query.toLowerCase();
+      hits = [];
+      words.forEach((text, i) => {
+        let nth = 0;
+        for (let from = text.indexOf(word); from >= 0; from = text.indexOf(word, from + word.length)) hits.push({ page: i + 1, nth: nth++ });
+      });
+      paint([]);
+      if (!hits.length && words.every((text) => !text.trim())) say('This PDF is pictures of pages, so it has no text to search');
+      return hits.length;
+    },
+    async show(index) {
+      const hit = hits[index];
+      go(hit.page);
+      const layer = await textOver(hit.page);
+      if (!layer || hits[index] !== hit) return;
+      const found = matches(layer, sought);
+      paint(found, found[hit.nth]);
+      if (found[hit.nth]) reveal(found[hit.nth]);
+    },
+    clear() {
+      hits = [];
+      paint([]);
+    },
+  };
 
   async function jump() {
     const typed = await ask({
@@ -118,7 +174,7 @@
   }
 </script>
 
-<TopBar name={doc.name} detail={pdf ? `${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}` : ''} {onback} />
+<TopBar name={doc.name} detail={pdf ? `${pdf.numPages} ${pdf.numPages === 1 ? 'page' : 'pages'}` : ''} {onback} shared={doc.id} finder={pdf ? finder : undefined} />
 <div class="stage">
   {#if failure}
     <div class="waiting">{failure}</div>

@@ -32,6 +32,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -107,8 +108,13 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
         buttons()
         PlayerGestures(findViewById(R.id.gestures), this)
         ViewCompat.setOnApplyWindowInsetsListener(controls) { v, insets ->
-            val space = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(space.left, space.top, space.right, space.bottom)
+            // The bars stay hidden, so only a notch and bars the user swipes in take room
+            val space = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(space.left, space.top, space.right, 0)
+            // Android takes sideways swipes along the bottom edge for switching apps, even with the bars
+            // hidden. The seek bar has to sit above that strip to be dragged.
+            val swiped = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.mandatorySystemGestures()).bottom
+            findViewById<View>(R.id.bottom).apply { setPadding(paddingLeft, paddingTop, paddingRight, maxOf(space.bottom, swiped)) }
             insets
         }
 
@@ -234,6 +240,10 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
         findViewById<View>(R.id.next).setOnClickListener { if (index < playlist.lastIndex) play(index + 1) }
         findViewById<View>(R.id.speed).setOnClickListener { chooseSpeed() }
         findViewById<View>(R.id.tracks).setOnClickListener { chooseTracks() }
+        findViewById<View>(R.id.share).setOnClickListener {
+            player.pause()
+            share(this, doc)
+        }
         findViewById<View>(R.id.fit).setOnClickListener { fill(view.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) }
         findViewById<View>(R.id.rotate).setOnClickListener {
             turned = true
@@ -251,7 +261,7 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
 
             override fun onStartTrackingTouch(bar: SeekBar) {
                 scrubbing = true
-                bar.removeCallbacks(hide)
+                controls.removeCallbacks(hide)
             }
 
             override fun onStopTrackingTouch(bar: SeekBar) {
@@ -293,12 +303,27 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
         unlock.visibility = if (show && locked) View.VISIBLE else View.GONE
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (visible) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            hide(WindowInsetsCompat.Type.systemBars())
         }
         controls.removeCallbacks(hide)
         if (show && (locked || player.isPlaying)) controls.postDelayed(hide, HIDE_AFTER)
+        controls.post(::liftSubtitles)
+    }
+
+    /** Moves subtitles above the bottom bar while it is showing. */
+    private fun liftSubtitles() {
+        val subtitles = view.subtitleView ?: return
+        val bar = findViewById<View>(R.id.bottom)
+        var cover = 0f
+        if (controls.visibility == View.VISIBLE && subtitles.height > 0) {
+            val place = IntArray(2)
+            subtitles.getLocationInWindow(place)
+            // The text sits a little above the foot of its view, which may already be moved
+            val foot = place[1] - subtitles.translationY + subtitles.height * (1 - SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+            bar.getLocationInWindow(place)
+            cover = (foot - place[1] - bar.paddingTop).coerceAtLeast(0f)
+        }
+        subtitles.translationY = -cover
     }
 
     private fun flash(text: String, time: Long = 900) {

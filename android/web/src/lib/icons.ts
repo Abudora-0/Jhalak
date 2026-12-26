@@ -15,6 +15,16 @@ export const icons = {
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
   redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
   chevron: 'M9 5l7 7-7 7',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  share: 'M12 15V4M8 8l4-4 4 4M6 12H5v8h14v-8h-1',
+  pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5',
+  more: 'M12 6v.01M12 12v.01M12 18v.01',
+  book: 'M12 6C10 4.5 7 4 3 4.5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5v-14C17 4 14 4.5 12 6zM12 6v14',
+  image: 'M4 5h16v14H4zM4 16l5-5 5 5 3-3 3 3M15.5 9.5v.01',
+  play: 'M8 5l11 7-11 7z',
+  previous: 'M6 5v14M18 5l-9 7 9 7z',
+  next: 'M18 5v14M6 5l9 7-9 7z',
 } as const;
 
 export type IconName = keyof typeof icons;

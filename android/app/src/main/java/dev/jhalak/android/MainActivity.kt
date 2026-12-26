@@ -17,6 +17,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -221,7 +223,8 @@ class MainActivity : ComponentActivity() {
 
         /** "null" when there is nothing for the page to show, as for a video. */
         @JavascriptInterface
-        fun openPath(path: String): String = shown(File(path).takeIf { it.isFile && it.canRead() }?.let(Docs::fromFile))
+        fun openPath(path: String): String =
+            shown(File(path).takeIf { it.canRead() && (it.isFile || Comics.hasPages(it)) }?.let(Docs::fromFile))
 
         @JavascriptInterface
         fun openRecent(key: String): String = shown(Recents.open(this@MainActivity, key))
@@ -239,11 +242,53 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun pick() = runOnUiThread { picker.launch(arrayOf("*/*")) }
 
+        /** By name, below [folder], or everywhere when it is empty. */
+        @JavascriptInterface
+        fun search(text: String, folder: String): String =
+            Storage.search(this@MainActivity, text, folder.ifEmpty { null }).toString()
+
+        @JavascriptInterface
+        fun share(id: String) = runOnUiThread { Docs.get(id)?.let { share(this@MainActivity, it) } }
+
+        /** Every file of one sort, for the library. */
+        @JavascriptInterface
+        fun library(shelf: String): String = Storage.library(this@MainActivity, shelf).toString()
+
+        /** Page sizes of an open comic, and the chapters either side of it. */
+        @JavascriptInterface
+        fun comic(id: String): String = runCatching {
+            val doc = Docs.get(id)!!
+            val result = JSONObject()
+                .put("pages", Comics.sizes(Comics.pages(this@MainActivity, doc)))
+                .put("folder", doc.file?.isDirectory == true)
+            doc.file?.let { file ->
+                val chapters = Comics.chapters(file)
+                val at = chapters.indexOf(file)
+                fun put(key: String, chapter: File?) = chapter?.let { result.put(key, JSONObject().put("name", it.name).put("path", it.path)) }
+                if (at >= 0) {
+                    put("previous", chapters.getOrNull(at - 1))
+                    put("next", chapters.getOrNull(at + 1))
+                }
+            }
+            result
+        }.getOrElse { JSONObject().put("error", it.message ?: "This comic cannot be opened") }.toString()
+
+        /** While a comic is read the screen stays on and the system bars are away. */
+        @JavascriptInterface
+        fun reading(active: Boolean) = runOnUiThread {
+            if (active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            WindowCompat.getInsetsController(window, frame).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (active) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+
         /** Pictures of the same folder, for swiping. */
         @JavascriptInterface
-        fun siblings(id: String): String {
+        fun siblings(id: String, sort: String): String {
             val doc = Docs.get(id)
-            val files = doc?.file?.let { Storage.siblings(it, doc.kind) }
+            val files = doc?.file?.let { Storage.siblings(it, doc.kind, sort) }
             val result = JSONObject()
             val docs = JSONArray()
             if (files == null) {
