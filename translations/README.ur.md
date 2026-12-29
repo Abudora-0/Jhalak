@@ -16,7 +16,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/Abudora-0/Jhalak?style=flat-square&color=7cf0c4&labelColor=120a24" alt="">
-  <img src="https://img.shields.io/badge/license-MIT-cdbcff?style=flat-square&labelColor=120a24" alt="">
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-cdbcff?style=flat-square&labelColor=120a24" alt="">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-ffc3e1?style=flat-square&labelColor=120a24" alt="">
 </p>
 
@@ -61,6 +61,6 @@
 
 - یہ مختصر ترجمہ ہے۔ مکمل تفصیل اور سورس سے بنانے کا طریقہ [انگریزی README](../README.md) میں ہے۔
 - غلطی کی اطلاع اور تجاویز کا خیر مقدم ہے: [CONTRIBUTING](../CONTRIBUTING.md)
-- لائسنس: [MIT](../LICENSE)
+- لائسنس: [PolyForm Noncommercial 1.0.0](../LICENSE) (صرف غیر تجارتی استعمال)
 
 </div>

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Abudora-0/Jhalak/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Abudora-0/Jhalak?style=flat-square&color=7cf0c4&labelColor=120a24"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-cdbcff?style=flat-square&labelColor=120a24"></a>
+  <a href="LICENSE"><img alt="PolyForm Noncommercial license" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-cdbcff?style=flat-square&labelColor=120a24"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-ffc3e1?style=flat-square&labelColor=120a24">
   <img alt="Offline, no telemetry" src="https://img.shields.io/badge/network-offline-7cf0c4?style=flat-square&labelColor=120a24">
   <img alt="Tauri 2, Rust, Svelte 5" src="https://img.shields.io/badge/built%20with-Tauri%202%20%C2%B7%20Rust%20%C2%B7%20Svelte%205-cdbcff?style=flat-square&labelColor=120a24">
@@ -280,7 +280,7 @@ Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING
 
 ## License
 
-Jhalak is released under the [MIT license](LICENSE). The parts it is built on keep their own:
+Jhalak is released under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can use, change and share it for free for noncommercial purposes. Selling it or using it commercially is not allowed. The parts it is built on keep their own:
 
 | Part | Used for | License |
 | --- | --- | --- |

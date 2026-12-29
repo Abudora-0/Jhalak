@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/Abudora-0/Jhalak?style=flat-square&color=7cf0c4&labelColor=120a24" alt="">
-  <img src="https://img.shields.io/badge/license-MIT-cdbcff?style=flat-square&labelColor=120a24" alt="">
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-cdbcff?style=flat-square&labelColor=120a24" alt="">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-ffc3e1?style=flat-square&labelColor=120a24" alt="">
 </p>
 
@@ -59,4 +59,4 @@ Jhalak n'affiche que les commandes du fichier ouvert. Pas d'écran d'accueil ni 
 
 - Ceci est une version courte. Le [README en anglais](../README.md) contient tous les détails et la compilation.
 - Les signalements de bugs et les idées sont bienvenus : [CONTRIBUTING](../CONTRIBUTING.md)
-- Licence : [MIT](../LICENSE)
+- Licence : [PolyForm Noncommercial 1.0.0](../LICENSE) (usage non commercial uniquement)

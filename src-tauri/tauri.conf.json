@@ -35,7 +35,7 @@
       "licenses/*.txt"
     ],
     "publisher": "Abudora",
-    "copyright": "Copyright 2026 Abudora. MIT license.",
+    "copyright": "Copyright 2026 Abudora. PolyForm Noncommercial license.",
     "category": "Utility",
     "shortDescription": "Viewer for video, images, documents, PDF and comics",
     "longDescription": "A lightweight, offline viewer for video, images, documents, PDF and comics. The window shows only the controls for the open file.",

@@ -14,7 +14,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/github/v/release/Abudora-0/Jhalak?style=flat-square&color=7cf0c4&labelColor=120a24" alt="">
-  <img src="https://img.shields.io/badge/license-MIT-cdbcff?style=flat-square&labelColor=120a24" alt="">
+  <img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-cdbcff?style=flat-square&labelColor=120a24" alt="">
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-ffc3e1?style=flat-square&labelColor=120a24" alt="">
 </p>
 
@@ -59,4 +59,4 @@ Jhalak 只显示当前文件需要的控件，没有主页，也不需要账号�
 
 - 这是简短版本。完整说明和编译方法请看[英文 README](../README.md)。
 - 欢迎报告问题和提出建议：[CONTRIBUTING](../CONTRIBUTING.md)
-- 许可证：[MIT](../LICENSE)
+- 许可证：[PolyForm Noncommercial 1.0.0](../LICENSE)（仅限非商业用途）
