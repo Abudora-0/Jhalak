@@ -9,9 +9,9 @@
 <p align="center">عارض خفيف على Windows للفيديو والصور وPDF.</p>
 
 <p align="center">
-  <a href="https://jhalak-teal.vercel.app">الموقع</a> |
-  <a href="https://jhalak-teal.vercel.app/download">تنزيل</a> |
-  <a href="https://jhalak-teal.vercel.app/docs">الدليل</a>
+  <a href="https://getjhalak.vercel.app">الموقع</a> |
+  <a href="https://getjhalak.vercel.app/download">تنزيل</a> |
+  <a href="https://getjhalak.vercel.app/docs">الدليل</a>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 
 ## التثبيت
 
-‏[نزّل ملف التثبيت وشغّله](https://jhalak-teal.vercel.app/download). الملف غير موقّع رقميًا، لذلك قد يحذّرك Windows SmartScreen في المرة الأولى. اختر **مزيد من المعلومات** ثم **التشغيل على أي حال**.
+‏[نزّل ملف التثبيت وشغّله](https://getjhalak.vercel.app/download). الملف غير موقّع رقميًا، لذلك قد يحذّرك Windows SmartScreen في المرة الأولى. اختر **مزيد من المعلومات** ثم **التشغيل على أي حال**.
 
 ## المزيد
 

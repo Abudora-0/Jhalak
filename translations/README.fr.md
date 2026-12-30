@@ -7,9 +7,9 @@
 <p align="center">Une visionneuse légère pour Windows : vidéo, images et PDF.</p>
 
 <p align="center">
-  <a href="https://jhalak-teal.vercel.app">Site web</a> |
-  <a href="https://jhalak-teal.vercel.app/download">Télécharger</a> |
-  <a href="https://jhalak-teal.vercel.app/docs">Guide</a>
+  <a href="https://getjhalak.vercel.app">Site web</a> |
+  <a href="https://getjhalak.vercel.app/download">Télécharger</a> |
+  <a href="https://getjhalak.vercel.app/docs">Guide</a>
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ Jhalak n'affiche que les commandes du fichier ouvert. Pas d'écran d'accueil ni 
 
 ## Installation
 
-[Téléchargez l'installateur et ouvrez-le](https://jhalak-teal.vercel.app/download). Le fichier n'est pas signé, donc Windows SmartScreen peut vous avertir la première fois. Choisissez **Informations complémentaires**, puis **Exécuter quand même**.
+[Téléchargez l'installateur et ouvrez-le](https://getjhalak.vercel.app/download). Le fichier n'est pas signé, donc Windows SmartScreen peut vous avertir la première fois. Choisissez **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## En savoir plus
 

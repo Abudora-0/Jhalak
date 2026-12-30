@@ -18,9 +18,9 @@
 </p>
 
 <p align="center">
-  <a href="https://jhalak-teal.vercel.app">Website</a> ·
-  <a href="https://jhalak-teal.vercel.app/docs">Docs</a> ·
-  <a href="https://jhalak-teal.vercel.app/download">Download</a> ·
+  <a href="https://getjhalak.vercel.app">Website</a> ·
+  <a href="https://getjhalak.vercel.app/docs">Docs</a> ·
+  <a href="https://getjhalak.vercel.app/download">Download</a> ·
   <a href="https://github.com/Abudora-0/Jhalak/issues">Report a bug</a>
 </p>
 
@@ -49,9 +49,9 @@ The name means "glimpse" in Urdu and Hindi.
 
 ## Download
 
-[Download the installer](https://jhalak-teal.vercel.app/download). It runs on Windows 10 and 11.
+[Download the installer](https://getjhalak.vercel.app/download). It runs on Windows 10 and 11.
 
-There is also an early [Android app](https://jhalak-teal.vercel.app/android). Its code is in `android/`.
+There is also an early [Android app](https://getjhalak.vercel.app/android). Its code is in `android/`.
 
 | | |
 | --- | --- |

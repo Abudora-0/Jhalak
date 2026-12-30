@@ -7,9 +7,9 @@
 <p align="center">Um visualizador leve para Windows de vídeo, imagens e PDF.</p>
 
 <p align="center">
-  <a href="https://jhalak-teal.vercel.app">Site</a> |
-  <a href="https://jhalak-teal.vercel.app/download">Baixar</a> |
-  <a href="https://jhalak-teal.vercel.app/docs">Guia</a>
+  <a href="https://getjhalak.vercel.app">Site</a> |
+  <a href="https://getjhalak.vercel.app/download">Baixar</a> |
+  <a href="https://getjhalak.vercel.app/docs">Guia</a>
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ Jhalak mostra só os controles do arquivo que você abriu. Não há tela inicial
 
 ## Instalação
 
-[Baixe o instalador e abra](https://jhalak-teal.vercel.app/download). O arquivo não é assinado, então o Windows SmartScreen pode avisar na primeira vez. Escolha **Mais informações** e depois **Executar assim mesmo**.
+[Baixe o instalador e abra](https://getjhalak.vercel.app/download). O arquivo não é assinado, então o Windows SmartScreen pode avisar na primeira vez. Escolha **Mais informações** e depois **Executar assim mesmo**.
 
 ## Mais
 

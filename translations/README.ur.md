@@ -9,9 +9,9 @@
 <p align="center">ویڈیو، تصویر اور PDF کے لیے ہلکا پھلکا Windows ویور۔</p>
 
 <p align="center">
-  <a href="https://jhalak-teal.vercel.app">ویب سائٹ</a> |
-  <a href="https://jhalak-teal.vercel.app/download">ڈاؤن لوڈ</a> |
-  <a href="https://jhalak-teal.vercel.app/docs">رہنما</a>
+  <a href="https://getjhalak.vercel.app">ویب سائٹ</a> |
+  <a href="https://getjhalak.vercel.app/download">ڈاؤن لوڈ</a> |
+  <a href="https://getjhalak.vercel.app/docs">رہنما</a>
 </p>
 
 <p align="center">
@@ -55,7 +55,7 @@
 
 ## انسٹال کرنا
 
-‏[انسٹالر ڈاؤن لوڈ کریں اور چلائیں](https://jhalak-teal.vercel.app/download)۔ فائل پر ڈیجیٹل دستخط نہیں ہیں، اس لیے پہلی بار Windows SmartScreen خبردار کر سکتا ہے۔ **More info** اور پھر **Run anyway** چنیں۔
+‏[انسٹالر ڈاؤن لوڈ کریں اور چلائیں](https://getjhalak.vercel.app/download)۔ فائل پر ڈیجیٹل دستخط نہیں ہیں، اس لیے پہلی بار Windows SmartScreen خبردار کر سکتا ہے۔ **More info** اور پھر **Run anyway** چنیں۔
 
 ## مزید
 

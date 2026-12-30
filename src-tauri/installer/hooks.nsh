@@ -13,7 +13,7 @@
 !define MUI_FINISHPAGE_TEXT "Right-click a file and choose Open with to use Jhalak once. To use it every time, make it the default app for that file type. The guide shows how."
 !define MUI_FINISHPAGE_RUN_TEXT "Open Jhalak"
 !define MUI_FINISHPAGE_LINK "Read the guide"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://jhalak-teal.vercel.app/docs"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://getjhalak.vercel.app/docs"
 !define MUI_FINISHPAGE_LINK_COLOR "5B3FD1"
 
 !macro NSIS_HOOK_PREINSTALL
