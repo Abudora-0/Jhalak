@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
 
 /** Everything the page may load: its own files and the open document. */
 object Page {
-    private const val HOST = "appassets.androidplatform.net"
+    const val HOST = "appassets.androidplatform.net"
     const val URL = "https://$HOST/assets/web/index.html"
 
     fun loader(context: Context): WebViewAssetLoader = WebViewAssetLoader.Builder()
@@ -39,16 +39,19 @@ object Page {
         if (!file.path.startsWith("/storage/")) return null
         val pictured = if (file.isDirectory) Comics.hasPages(file) else file.isFile && Kind.of(file.name) in listOf(Kind.IMAGE, Kind.VIDEO, Kind.COMIC)
         if (!pictured) return null
-        // Made when read, off the thread that answers requests, so tiles do not wait for each other
-        val data = object : InputStream() {
-            private val real by lazy { Thumbs.of(context, file).inputStream() }
-            override fun read() = attempt { real.read() }
-            override fun read(buffer: ByteArray, offset: Int, length: Int) = attempt { real.read(buffer, offset, length) }
-            override fun close() {
-                runCatching { real.close() }
-            }
+        // Made when read, off the thread that answers requests, so tiles do not wait for each other.
+        // The address changes with the file, so the page may keep what it was given.
+        return response("image/jpeg", later { Thumbs.of(context, file).inputStream() }, "max-age=86400")
+    }
+
+    /** A stream that is only made once something reads it. */
+    fun later(make: () -> InputStream): InputStream = object : InputStream() {
+        private val real by lazy(make)
+        override fun read() = attempt { real.read() }
+        override fun read(buffer: ByteArray, offset: Int, length: Int) = attempt { real.read(buffer, offset, length) }
+        override fun close() {
+            runCatching { real.close() }
         }
-        return response("image/jpeg", data)
     }
 
     /** One page of an open comic: "<id>/<number>". */
@@ -63,7 +66,7 @@ object Page {
         }
     }.getOrNull()
 
-    // A file that cannot be decoded must fail as a broken picture, not as a crash
+    // What cannot be read must fail as a broken request, not as a crash
     private fun <T> attempt(read: () -> T): T =
         try {
             read()
@@ -86,8 +89,8 @@ object Page {
         else MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
 
     // Opened on its own, a document must not run anything
-    private fun response(mime: String, data: InputStream) =
-        WebResourceResponse(mime, null, 200, "OK", mapOf("Content-Security-Policy" to "sandbox", "Cache-Control" to "no-store"), data)
+    fun response(mime: String, data: InputStream, cache: String = "no-store") =
+        WebResourceResponse(mime, null, 200, "OK", mapOf("Content-Security-Policy" to "sandbox", "Cache-Control" to cache), data)
 
     /** WebView cannot show HEIC, Android can. */
     private fun jpeg(input: InputStream): InputStream {

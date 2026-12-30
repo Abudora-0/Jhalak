@@ -162,7 +162,7 @@ object Storage {
                 i += x.length
                 j += y.length
             } else {
-                val result = byName.compare(a[i].toString(), b[j].toString())
+                val result = if (a[i] == b[j]) 0 else byName.compare(a[i].toString(), b[j].toString())
                 if (result != 0) return result
                 i++
                 j++

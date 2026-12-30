@@ -2,19 +2,23 @@
   import { onDestroy, type Snippet } from 'svelte';
   import type { Finder } from './find';
   import Icon from './Icon.svelte';
-  import { share } from './native';
+  import Menu from './Menu.svelte';
+  import { removable, remove, share } from './native';
 
   interface Props {
     name: string;
     detail?: string;
     onback: () => void;
-    /** Id of the open file, for the Share button. */
+    /** Id of the open file, for Share and Delete. */
     shared?: string;
     finder?: Finder;
     children?: Snippet;
   }
   let { name, detail = '', onback, shared, finder, children }: Props = $props();
 
+  const path = $derived(shared ? removable(shared) : '');
+
+  let menu = $state(false);
   let searching = $state(false);
   let query = $state('');
   let total = $state(0);
@@ -88,10 +92,19 @@
       <button class="icon-btn" aria-label="Find" onclick={() => (searching = true)}><Icon name="search" /></button>
     {/if}
     {@render children?.()}
-    {#if shared}
+    {#if path}
+      <button class="icon-btn" aria-label="Share or delete" onclick={() => (menu = true)}><Icon name="more" /></button>
+    {:else if shared}
       <button class="icon-btn" aria-label="Share" onclick={() => share(shared!)}><Icon name="share" /></button>
     {/if}
   </header>
+{/if}
+
+{#if menu}
+  <Menu onclose={() => (menu = false)}>
+    <button onclick={() => { menu = false; share(shared!); }}>Share <Icon name="share" size={18} /></button>
+    <button onclick={() => { menu = false; remove(path); }}>Delete <Icon name="trash" size={18} /></button>
+  </Menu>
 {/if}
 
 <style>

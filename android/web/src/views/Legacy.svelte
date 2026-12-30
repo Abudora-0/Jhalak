@@ -23,7 +23,7 @@
 </script>
 
 <TopBar name={doc.name} {onback} shared={doc.id} finder={slides ? finder : undefined} />
-<div class="notice">Old Office format: the text only, without layout or pictures.</div>
+<div class="notice">{doc.kind === 'ppt' ? 'These slides could not be drawn, so only their text is shown.' : 'Old Office format: the text only, without layout or pictures.'}</div>
 <div class="stage">
   {#if failure}
     <div class="waiting">{failure}</div>

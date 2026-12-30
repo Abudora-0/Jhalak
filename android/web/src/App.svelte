@@ -21,7 +21,7 @@
     sheet: () => import('./views/Sheet.svelte'),
     slides: () => import('./views/Slides.svelte'),
     doc: () => import('./views/Legacy.svelte'),
-    ppt: () => import('./views/Legacy.svelte'),
+    ppt: () => import('./views/Slides.svelte'),
     markdown: () => import('./views/Text.svelte'),
     text: () => import('./views/Text.svelte'),
     image: () => import('./views/Picture.svelte'),
@@ -61,6 +61,14 @@
       jhalakBack: hardwareBack,
       jhalakOpen: (opened: Doc) => (doc = opened),
       jhalakResume: () => home?.refresh(),
+      jhalakRemoved: ({ path, said }: { path: string; said: string }) => {
+        say(said);
+        if (viewer.removed?.(path)) return;
+        // The open file is gone: back to where it was opened from
+        if (!doc) home?.refresh();
+        else if (fromOutside) close();
+        else doc = null;
+      },
     });
     const start = boot();
     if (start.doc) {

@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { say } from '../lib/dialog.svelte';
   import { extOf, readableDate, readableSize } from '../lib/format';
   import Icon from '../lib/Icon.svelte';
@@ -16,7 +16,7 @@
   import { nearEnd, thumb } from '../lib/lazy';
   import Menu from '../lib/Menu.svelte';
   import Notices from '../lib/Notices.svelte';
-  import { clearRecents, hasAccess, list, openPath, openRecent, pick, recents, requestAccess, roots, search, library, thumbUrl, type Doc, type Entry, type Kind, type Recent, type Shelf } from '../lib/native';
+  import { clearRecents, hasAccess, list, openPath, openRecent, pick, recents, remove, requestAccess, roots, search, library, thumbUrl, type Doc, type Entry, type Kind, type Recent, type Shelf } from '../lib/native';
   import { progressOf } from '../lib/place';
   import { asGrid, pins, setGrid, setSortOrder, sortOrder, togglePin, type Sort } from '../lib/prefs';
 
@@ -36,11 +36,13 @@
 
   let access = $state(hasAccess());
   let recent = $state.raw(recents());
-  let entries = $state.raw<Entry[] | null>(null);
+  // Undefined while Android is still looking, null for a folder that cannot be read
+  let entries = $state.raw<Entry[] | null | undefined>();
   let shortcuts = $state.raw<{ name: string; path: string }[]>([]);
   let pinned = $state.raw(pins());
   let query = $state(lastQuery); // null while not searching
   let found = $state.raw<Entry[] | null>(null);
+  let lost = $state(0); // counts deletions, so a search is run again
   let sort = $state(sortOrder());
   let grid = $state(asGrid());
   let menu = $state(false);
@@ -79,17 +81,33 @@
 
   const resumable = $derived(recent.find((r) => { const p = progressOf(r.key); return p > 0 && p < 0.98; }));
 
-  export function refresh() {
+  // Answers come in later: one for a folder that has since been left is dropped
+  let asked = 0;
+  let listed: string | null = null;
+
+  export async function refresh() {
     access = hasAccess();
     recent = recents();
     pinned = pins();
-    const open = shelfOf(folder);
-    entries = !access || folder === null ? null : open ? library(open[0]) : list(folder);
-    const top = access ? (list(main) ?? []) : [];
-    shortcuts = usual.flatMap(([dir, name]) => top.filter((e) => e.dir && e.name === dir).map((e) => ({ name, path: e.path })));
+    lost++;
+    const mine = ++asked;
+    const at = folder;
+    if (at !== listed) entries = undefined;
+    listed = at;
+    if (!access) return;
+    if (at === null) {
+      const top = (await list(main).catch(() => null)) ?? [];
+      if (mine !== asked) return;
+      shortcuts = usual.flatMap(([dir, name]) => top.filter((e) => e.dir && e.name === dir).map((e) => ({ name, path: e.path })));
+      return;
+    }
+    const open = shelfOf(at);
+    const got = await (open ? library(open[0]) : list(at)).catch(() => null);
+    if (mine === asked) entries = got;
   }
 
   $effect(() => {
+    lost;
     lastQuery = query;
     const text = query?.trim();
     const within = folder ?? '';
@@ -102,8 +120,15 @@
       found = searchShelf(entries ?? [], text.toLowerCase());
       return;
     }
-    const wait = setTimeout(() => (found = search(text, within)), 200);
-    return () => clearTimeout(wait);
+    let stale = false;
+    const wait = setTimeout(async () => {
+      const got = await search(text, within).catch(() => []);
+      if (!stale) found = got;
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(wait);
+    };
   });
 
   /** The shelf's files by name, after any folder of theirs with such a name. */
@@ -117,11 +142,17 @@
     return [...dirs, ...all.filter((e) => has(e.name)).slice(0, 200)];
   }
 
-  function show(to: string | null) {
+  /** Scrolls to where the folder was left, once its files are on the screen. */
+  async function place() {
+    await tick();
+    if (box) box.scrollTop = places.get(folder ?? '') ?? 0;
+  }
+
+  async function show(to: string | null) {
     folder = to;
     length = lengths.get(to ?? '') ?? BATCH;
-    refresh();
-    requestAnimationFrame(() => box && (box.scrollTop = places.get(folder ?? '') ?? 0));
+    await refresh();
+    place();
   }
 
   function go(to: string) {
@@ -187,11 +218,10 @@
 
   const coverName = (name: string) => name.replace(/\.(cbz|cbr)$/i, '');
 
-  const remove = (event: Event) => (event.currentTarget as HTMLElement).remove();
+  const drop = (event: Event) => (event.currentTarget as HTMLElement).remove();
 
   onMount(() => {
-    refresh();
-    if (box) box.scrollTop = places.get(folder ?? '') ?? 0;
+    refresh().then(place);
   });
 </script>
 
@@ -223,7 +253,7 @@
 <main bind:this={box}>
   {#if query !== null}
     {#each found ?? [] as e (e.path)}
-      {@render row(e.name, e.dir ? null : entryMark(e), where(e.path), () => openEntry(e))}
+      {@render row(e.name, e.dir ? null : entryMark(e), where(e.path), () => openEntry(e), e.dir ? undefined : () => remove(e.path))}
     {:else}
       <p class="empty">{found ? 'Nothing has that in its name.' : 'Type part of a file or folder name.'}</p>
     {/each}
@@ -243,7 +273,7 @@
       <button class="resume" onclick={() => open(openRecent(resumable.key))}>
         <span class="mark" data-kind={face.kind}>
           {face.label}
-          {#if face.thumb}<img src={face.thumb} alt="" onerror={remove} />{/if}
+          {#if face.thumb}<img src={face.thumb} alt="" onerror={drop} />{/if}
         </span>
         <span class="text">
           <small>Continue reading</small>
@@ -296,6 +326,8 @@
     <button class="about" onclick={() => (notices = true)}>Open source licences</button>
   {:else if !access}
     <p class="empty">Access to files was turned off.</p>
+  {:else if entries === undefined}
+    <p class="empty">Looking…</p>
   {:else if entries === null}
     <p class="empty">This folder cannot be read.</p>
   {:else}
@@ -306,7 +338,7 @@
       <button class="btn as-comic" onclick={() => open(openPath(folder!))}><Icon name="book" size={18} /> Read these pictures as a comic</button>
     {/if}
     {#each others.slice(0, length) as e (e.path)}
-      {@render row(e.name, entryMark(e), [shelf ? where(e.path) : readableSize(e.size), readableDate(e.modified), read(e.path)].filter(Boolean).join(' · '), () => open(openPath(e.path)))}
+      {@render row(e.name, entryMark(e), [shelf ? where(e.path) : readableSize(e.size), readableDate(e.modified), read(e.path)].filter(Boolean).join(' · '), () => open(openPath(e.path)), () => remove(e.path))}
     {/each}
     {#if comics.length}
       {#if folders.length || others.length}
@@ -315,10 +347,10 @@
       <div class="grid covers">
         {#each comics.slice(0, length) as e (e.path)}
           {const part = $derived(progressOf(e.path))}
-          <button class="cover" onclick={() => open(openPath(e.path))}>
+          <button class="cover" onclick={() => open(openPath(e.path))} oncontextmenu={(held) => { held.preventDefault(); remove(e.path); }}>
             <span class="tile">
               <span class="mark" data-kind="comic">{extOf(e.name)}</span>
-              <img alt="" onerror={remove} {@attach thumb(thumbUrl(e.path, e.modified))} />
+              <img alt="" onerror={drop} {@attach thumb(thumbUrl(e.path, e.modified))} />
               {#if part}<span class="bar"><span style:width="{part * 100}%"></span></span>{/if}
             </span>
             <span class="name" dir="auto">{coverName(e.name)}</span>
@@ -332,9 +364,9 @@
       {/if}
       <div class="grid">
         {#each media.slice(0, length) as e (e.path)}
-          <button class="tile" aria-label={e.name} onclick={() => open(openPath(e.path))}>
+          <button class="tile" aria-label={e.name} onclick={() => open(openPath(e.path))} oncontextmenu={(held) => { held.preventDefault(); remove(e.path); }}>
             <span class="mark" data-kind={e.kind}>{extOf(e.name)}</span>
-            <img alt="" onerror={remove} {@attach thumb(thumbUrl(e.path, e.modified))} />
+            <img alt="" onerror={drop} {@attach thumb(thumbUrl(e.path, e.modified))} />
             {#if e.kind === 'video'}<span class="play"></span>{/if}
           </button>
         {/each}
@@ -371,7 +403,7 @@
     {#if mark}
       <span class="mark" data-kind={mark.kind}>
         {mark.label}
-        {#if mark.thumb}<img alt="" onerror={remove} {@attach thumb(mark.thumb)} />{/if}
+        {#if mark.thumb}<img alt="" onerror={drop} {@attach thumb(mark.thumb)} />{/if}
       </span>
     {:else}
       <span class="mark folder"><Icon name="folder" /></span>

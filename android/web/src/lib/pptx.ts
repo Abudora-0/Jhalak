@@ -21,7 +21,7 @@ interface Context {
   /** The placeholder color of a style reference. */
   ph?: string;
 }
-interface Box { x: number; y: number; w: number; h: number; rot: number; flipH: boolean; flipV: boolean }
+export interface Box { x: number; y: number; w: number; h: number; rot: number; flipH: boolean; flipV: boolean }
 type Place = (box: Box) => Box;
 
 async function part(zip: JSZip, path: string): Promise<Part | null> {
@@ -129,7 +129,7 @@ async function fill(props: Element | undefined, from: Part, ctx: Context): Promi
 
 // Geometry
 
-const shapes: Record<string, string> = {
+export const shapes: Record<string, string> = {
   triangle: '50% 0, 100% 100%, 0 100%',
   rtTriangle: '0 0, 100% 100%, 0 100%',
   diamond: '50% 0, 100% 50%, 50% 100%, 0 50%',
@@ -139,6 +139,8 @@ const shapes: Record<string, string> = {
   hexagon: '25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%',
   chevron: '0 0, 75% 0, 100% 50%, 75% 100%, 0 100%, 25% 50%',
   homePlate: '0 0, 75% 0, 100% 50%, 75% 100%, 0 100%',
+  octagon: '30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%',
+  plus: '25% 0, 75% 0, 75% 25%, 100% 25%, 100% 75%, 75% 75%, 75% 100%, 25% 100%, 25% 75%, 0 75%, 0 25%, 25% 25%',
   rightArrow: '0 25%, 60% 25%, 60% 0, 100% 50%, 60% 100%, 60% 75%, 0 75%',
   leftArrow: '100% 25%, 40% 25%, 40% 0, 0 50%, 40% 100%, 40% 75%, 100% 75%',
   downArrow: '25% 0, 75% 0, 75% 60%, 100% 60%, 50% 100%, 0 60%, 25% 60%',
@@ -146,7 +148,7 @@ const shapes: Record<string, string> = {
   star5: '50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%',
 };
 
-const svg = (name: string) => document.createElementNS('http://www.w3.org/2000/svg', name);
+export const svg = (name: string) => document.createElementNS('http://www.w3.org/2000/svg', name);
 
 /** Lines and freeform shapes. */
 function drawn(box: Box, geometry: Element | undefined, stroke: string, width: number, paint: string): SVGElement {
@@ -176,7 +178,7 @@ function drawn(box: Box, geometry: Element | undefined, stroke: string, width: n
 }
 
 /** The edge of one of the `shapes`. */
-function outline(box: Box, points: string, stroke: string, width: number): SVGElement {
+export function outline(box: Box, points: string, stroke: string, width: number): SVGElement {
   const out = svg('svg');
   out.setAttribute('viewBox', '0 0 100 100');
   out.setAttribute('preserveAspectRatio', 'none');
@@ -207,14 +209,14 @@ function boxOf(xfrm: Element | undefined): Box | null {
   };
 }
 
-function frame(box: Box): HTMLDivElement {
+export function frame(box: Box): HTMLDivElement {
   const el = document.createElement('div');
   el.style.cssText = `position:absolute;left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`;
   if (box.rot) el.style.transform = `rotate(${box.rot}deg)`;
   return el;
 }
 
-const flip = (box: Box) => (box.flipH || box.flipV ? `scale(${box.flipH ? -1 : 1}, ${box.flipV ? -1 : 1})` : '');
+export const flip = (box: Box) => (box.flipH || box.flipV ? `scale(${box.flipH ? -1 : 1}, ${box.flipV ? -1 : 1})` : '');
 
 // Text
 
@@ -436,7 +438,7 @@ async function picture(node: Element, from: Part, layers: Layers, ctx: Context, 
   return el;
 }
 
-function missing(el: HTMLElement, what: string) {
+export function missing(el: HTMLElement, what: string) {
   el.style.cssText += ';display:flex;align-items:center;justify-content:center;border:2px dashed #b9b2d2;color:#6b5a94;font-size:18px;text-align:center';
   el.textContent = what;
   return el;

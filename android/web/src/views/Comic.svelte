@@ -6,7 +6,7 @@
   import { comic, openPath, pageUrl, reading, type Chapter, type Comic, type Doc } from '../lib/native';
   import { viewer } from '../lib/open';
   import { pinch } from '../lib/pinch';
-  import { readKey, setProgress } from '../lib/place';
+  import { later, readKey, setProgress } from '../lib/place';
   import TopBar from '../lib/TopBar.svelte';
 
   let { doc, onback }: { doc: Doc; onback: () => void } = $props();
@@ -48,12 +48,17 @@
 
   const holder = (n: number) => box?.querySelector<HTMLElement>(`[data-page="${n}"]`);
 
+  // Written a moment after the scrolling, not on every step of it
+  const write = later((of: Doc, at: string, done: number) => {
+    localStorage.setItem(`comic:${readKey(of)}`, at);
+    setProgress(of, done);
+  });
+
   function save() {
     if (!ready || !total) return;
     const sheet = holder(shown);
     const part = mode === 'strip' && sheet ? Math.max(0, (box!.scrollTop - sheet.offsetTop) / sheet.offsetHeight) : 0;
-    localStorage.setItem(`comic:${readKey(doc)}`, `${shown}:${part.toFixed(3)}`);
-    setProgress(doc, (shown + 1) / total);
+    write(doc, `${shown}:${part.toFixed(3)}`, (shown + 1) / total);
   }
 
   function jump(to: number, part = 0) {
@@ -195,14 +200,15 @@
 
   onMount(() => {
     reading(true);
-    // Measuring a long comic takes a moment, so "Opening" is drawn first
-    const wait = setTimeout(() => {
-      const read = comic(doc.id);
+    let closed = false;
+    comic(doc.id).then((read) => {
+      if (closed) return;
       if ('error' in read) failure = read.error;
       else start(read);
-    }, 50);
+    }).catch((e) => (failure = e.message));
     return () => {
-      clearTimeout(wait);
+      closed = true;
+      write.now(); // leaving must not lose the last bit of scrolling
       clearTimeout(waiting);
       reading(false);
     };

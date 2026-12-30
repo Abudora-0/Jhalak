@@ -32,7 +32,8 @@ streams, uses the hardware decoders, and can switch audio and subtitle tracks.
 | Word .docx | docx-preview, JSZip | Apache-2.0, MIT |
 | Excel .xlsx .xls .xlsm .xlsb .ods .csv | SheetJS CE 0.20.3, from cdn.sheetjs.com (the npm copy is old and has known holes) | Apache-2.0 |
 | PowerPoint .pptx | own renderer on JSZip (the ready-made preview library is closed source) | MIT |
-| Old .doc and .ppt | own text extractor on SheetJS's OLE reader | |
+| Old .ppt | own renderer on SheetJS's OLE reader, with WMF and EMF drawn on a canvas | |
+| Old .doc | own text extractor on SheetJS's OLE reader | |
 | Markdown | marked, DOMPurify, highlight.js | MIT, Apache-2.0/MPL-2.0, BSD-3 |
 | Code and text | CodeMirror 6 | MIT |
 | Pictures | WebView; HEIC through Android's decoder | |
@@ -53,6 +54,10 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
   name through Android's media index.
 - **Reading:** documents have find in file, share, and reopen where they
   were left.
+- **Deleting:** from the open file's menu, the video player, or a long press on
+  a file in a list. It always asks first, in a native dialog the page cannot
+  answer. From Android 11 the file goes to the trash for 30 days; Android 10
+  has no trash, so there it says the file is gone for good.
 - **Comics:** a CBZ or a folder of pictures. Three modes: long strip (webtoon,
   manhwa, manhua), manga (right to left) and pages (left to right). Long strips
   are picked by the shape of the pages, the choice is kept per series. Only the
@@ -72,14 +77,19 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
 ## What will be approximate
 
 - **PowerPoint:** layout, fonts and effects are close, not exact. No animations,
-  transitions or embedded media. Charts show as a placeholder, and some SmartArt
-  and WordArt will be missing.
+  transitions or embedded media. In .pptx, charts show as a placeholder, and some
+  SmartArt and WordArt will be missing.
+- **Old .ppt:** slide backgrounds, master designs, text, bullets, shapes,
+  pictures and tables are drawn. Charts and SmartArt show as the picture
+  PowerPoint saved with them. 3D effects, pattern fills, bent WordArt, soft
+  shadows and some rarer shapes are simplified or missing. A file that cannot be
+  drawn shows its text.
 - **Word:** fonts are substituted by Android's, so line and page breaks can move.
 - **Excel:** values, formats of numbers, merged cells and column widths. No
   colours, fonts, charts or pictures. Formulas show their last saved result.
   Very large sheets are cut off with a notice.
-- **Old .doc and .ppt:** text only, no layout or pictures. Old .xls is a full
-  grid like .xlsx.
+- **Old .doc:** text only, no layout or pictures. Old .xls is a full grid like
+  .xlsx.
 - **Pictures:** no TIFF.
 - **Video:** depends on the phone's decoders. No WMV. ASS subtitles show without
   their styling.
@@ -94,6 +104,8 @@ Each viewer is its own chunk, so opening one type never loads another's engine.
 5. After a first try on a phone: thumbnail grid, pinned folders, a
    compact video player, search, find in file, share, reading position.
    Comic reader and library.
+   1.1.0: delete and trash, old PowerPoint drawn, lists and comics loaded in
+   the background.
    Later: PDF tools (highlight, sign, fill forms), picture editing, CBR.
 6. Release: signed APK, third-party licence notices inside the app.
    Later: shrunk build.

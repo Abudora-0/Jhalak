@@ -26,6 +26,9 @@
     let text: InstanceType<typeof TextLayer> | undefined;
     let stale = false;
     (async () => {
+      // A page already drawn is stretched meanwhile, so steps of zoom cost nothing
+      if (paper.firstChild) await new Promise((done) => setTimeout(done, 180));
+      if (stale) return;
       const page = await pdf.getPage(number);
       if (stale) return;
       const viewport = page.getViewport({ scale: at });

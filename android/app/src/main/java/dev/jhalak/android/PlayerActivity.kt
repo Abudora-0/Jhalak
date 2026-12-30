@@ -11,6 +11,7 @@ import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -141,7 +142,7 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
             val files = Storage.siblings(file, Kind.VIDEO)
             val docs = files.map { if (it == file) first else Docs.fromFile(it) }
             runOnUiThread {
-                if (isDestroyed || first !in docs) return@runOnUiThread
+                if (isDestroyed || first !in docs || first !in playlist) return@runOnUiThread
                 playlist = docs
                 index = docs.indexOf(first)
                 neighbours()
@@ -169,6 +170,7 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
         findViewById<TextView>(R.id.detail).text = ""
         findViewById<View>(R.id.failure).visibility = View.GONE
         Recents.add(this, doc)
+        findViewById<View>(R.id.delete).visibility = if (doc.file != null && Storage.hasAccess(this)) View.VISIBLE else View.GONE
         neighbours()
         showControls(true)
     }
@@ -244,6 +246,7 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
             player.pause()
             share(this, doc)
         }
+        findViewById<View>(R.id.delete).setOnClickListener { delete() }
         findViewById<View>(R.id.fit).setOnClickListener { fill(view.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) }
         findViewById<View>(R.id.rotate).setOnClickListener {
             turned = true
@@ -270,6 +273,30 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
                 showControls(true)
             }
         })
+    }
+
+    private fun delete() {
+        val target = doc
+        val file = target.file ?: return
+        val playing = player.playWhenReady
+        player.pause()
+        Trash.ask(this, file, removed = { said -> gone(target, said) }, kept = { player.playWhenReady = playing })
+    }
+
+    /** On to the next video of the folder, or out when that was the only one. */
+    private fun gone(video: Doc, said: String) {
+        positions.edit().remove(key(video)).apply()
+        // Stopped first: emptying a playing list would count as reaching its end
+        player.stop()
+        player.clearMediaItems()
+        playlist = playlist - video
+        if (playlist.isEmpty()) {
+            Toast.makeText(this, said, Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        play(index.coerceAtMost(playlist.lastIndex))
+        flash(said)
     }
 
     private fun neighbours() {
@@ -491,7 +518,10 @@ class PlayerActivity : ComponentActivity(), PlayerGestures.Actions {
     }
 
     override fun onDestroy() {
-        if (playlist.isNotEmpty()) player.release()
+        if (::player.isInitialized) {
+            seekBar.removeCallbacks(tick)
+            player.release()
+        }
         super.onDestroy()
     }
 }

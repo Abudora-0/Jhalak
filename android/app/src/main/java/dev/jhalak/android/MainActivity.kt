@@ -28,7 +28,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -118,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
         // The page is offline: whatever the loader does not know does not exist
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-            loader.shouldInterceptRequest(request.url) ?: if (request.url.scheme == "data" || request.url.scheme == "blob") null else Page.missing()
+            Ask.answer(applicationContext, request.url) ?: loader.shouldInterceptRequest(request.url) ?: if (request.url.scheme == "data" || request.url.scheme == "blob") null else Page.missing()
 
         // Links in documents open in the browser, and only when tapped
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -211,10 +210,6 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun roots(): String = Storage.roots(this@MainActivity).toString()
 
-        /** "null" when the folder cannot be read. */
-        @JavascriptInterface
-        fun list(path: String): String = Storage.list(File(path))?.toString() ?: "null"
-
         @JavascriptInterface
         fun recents(): String = Recents.list(this@MainActivity).toString()
 
@@ -242,36 +237,22 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun pick() = runOnUiThread { picker.launch(arrayOf("*/*")) }
 
-        /** By name, below [folder], or everywhere when it is empty. */
+        /** The path Delete would act on, or nothing for a file that cannot be deleted from here. */
         @JavascriptInterface
-        fun search(text: String, folder: String): String =
-            Storage.search(this@MainActivity, text, folder.ifEmpty { null }).toString()
+        fun removable(id: String): String =
+            Docs.get(id)?.file?.takeIf { it.isFile && Storage.hasAccess(this@MainActivity) }?.path.orEmpty()
+
+        /** Asks first, then tells the page. */
+        @JavascriptInterface
+        fun remove(path: String) = runOnUiThread {
+            val file = File(path).canonicalFile
+            if (file.path.startsWith("/storage/") && file.isFile && Storage.hasAccess(this@MainActivity)) {
+                Trash.ask(this@MainActivity, file, removed = { said -> call("jhalakRemoved", JSONObject().put("path", path).put("said", said)) })
+            }
+        }
 
         @JavascriptInterface
         fun share(id: String) = runOnUiThread { Docs.get(id)?.let { share(this@MainActivity, it) } }
-
-        /** Every file of one sort, for the library. */
-        @JavascriptInterface
-        fun library(shelf: String): String = Storage.library(this@MainActivity, shelf).toString()
-
-        /** Page sizes of an open comic, and the chapters either side of it. */
-        @JavascriptInterface
-        fun comic(id: String): String = runCatching {
-            val doc = Docs.get(id)!!
-            val result = JSONObject()
-                .put("pages", Comics.sizes(Comics.pages(this@MainActivity, doc)))
-                .put("folder", doc.file?.isDirectory == true)
-            doc.file?.let { file ->
-                val chapters = Comics.chapters(file)
-                val at = chapters.indexOf(file)
-                fun put(key: String, chapter: File?) = chapter?.let { result.put(key, JSONObject().put("name", it.name).put("path", it.path)) }
-                if (at >= 0) {
-                    put("previous", chapters.getOrNull(at - 1))
-                    put("next", chapters.getOrNull(at + 1))
-                }
-            }
-            result
-        }.getOrElse { JSONObject().put("error", it.message ?: "This comic cannot be opened") }.toString()
 
         /** While a comic is read the screen stays on and the system bars are away. */
         @JavascriptInterface
@@ -282,21 +263,6 @@ class MainActivity : ComponentActivity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (active) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
             }
-        }
-
-        /** Pictures of the same folder, for swiping. */
-        @JavascriptInterface
-        fun siblings(id: String, sort: String): String {
-            val doc = Docs.get(id)
-            val files = doc?.file?.let { Storage.siblings(it, doc.kind, sort) }
-            val result = JSONObject()
-            val docs = JSONArray()
-            if (files == null) {
-                doc?.let { docs.put(it.json()) }
-                return result.put("docs", docs).put("index", 0).toString()
-            }
-            files.forEach { docs.put(if (it == doc.file) doc.json() else Docs.fromFile(it).json()) }
-            return result.put("docs", docs).put("index", files.indexOf(doc.file).coerceAtLeast(0)).toString()
         }
 
         /** Saves edited text over the file, or as a copy beside it. */

@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { docUrl, siblings, type Doc } from '../lib/native';
   import Icon from '../lib/Icon.svelte';
+  import { viewer } from '../lib/open';
   import { pinch } from '../lib/pinch';
   import { sortOrder } from '../lib/prefs';
   import TopBar from '../lib/TopBar.svelte';
@@ -34,10 +35,31 @@
   );
 
   onMount(() => {
-    const folder = siblings(doc.id, sortOrder());
-    docs = folder.docs;
-    index = folder.index;
+    let closed = false;
+    // The picture itself is on the screen already: the rest of its folder follows
+    siblings(doc.id, sortOrder()).then((folder) => {
+      if (closed || !folder.docs.length) return;
+      docs = folder.docs.map((d, i) => (i === folder.index ? doc : d));
+      index = folder.index;
+    }).catch(() => {});
+    viewer.removed = gone;
+    return () => {
+      closed = true;
+      viewer.removed = undefined;
+    };
   });
+
+  /** A deleted picture makes way for the next one. */
+  function gone(path: string) {
+    const left = docs.filter((d) => d.path !== path);
+    if (!left.length || left.length === docs.length) return false;
+    reset();
+    broken = false;
+    natural = { w: 0, h: 0 };
+    index = Math.min(index, left.length - 1);
+    docs = left;
+    return true;
+  }
 
   function reset() {
     scale = 1;

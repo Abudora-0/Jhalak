@@ -19,6 +19,7 @@ export const icons = {
   down: 'M6 9l6 6 6-6',
   share: 'M12 15V4M8 8l4-4 4 4M6 12H5v8h14v-8h-1',
   pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
   more: 'M12 6v.01M12 12v.01M12 18v.01',
   book: 'M12 6C10 4.5 7 4 3 4.5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5v-14C17 4 14 4.5 12 6zM12 6v14',
   image: 'M4 5h16v14H4zM4 16l5-5 5 5 3-3 3 3M15.5 9.5v.01',

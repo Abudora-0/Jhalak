@@ -91,6 +91,12 @@
                 style="@style/PlayerButton"
                 android:contentDescription="Share"
                 android:src="@drawable/ic_share" />
+
+            <ImageButton
+                android:id="@+id/delete"
+                style="@style/PlayerButton"
+                android:contentDescription="Delete"
+                android:src="@drawable/ic_delete" />
         </LinearLayout>
 
         <LinearLayout

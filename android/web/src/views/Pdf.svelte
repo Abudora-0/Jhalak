@@ -6,7 +6,7 @@
   import { ask, say } from '../lib/dialog.svelte';
   import { matches, paint, reveal, type Finder } from '../lib/find';
   import { bytesOf, type Doc } from '../lib/native';
-  import { setProgress } from '../lib/place';
+  import { later, setProgress } from '../lib/place';
   import { pinch } from '../lib/pinch';
   import TopBar from '../lib/TopBar.svelte';
   import PdfPage from './PdfPage.svelte';
@@ -71,6 +71,7 @@
     });
     return () => {
       closed = true;
+      keep.now();
       task?.destroy();
     };
   });
@@ -98,9 +99,13 @@
       else high = half;
     }
     page = low + 1;
-    localStorage.setItem(place(), String(page));
-    setProgress(doc, page / pdf!.numPages);
+    keep(page, pdf!.numPages);
   }
+
+  const keep = later((at: number, of: number) => {
+    localStorage.setItem(place(), String(at));
+    setProgress(doc, at / of);
+  });
 
   function go(to: number) {
     const target = holders()[to - 1];
