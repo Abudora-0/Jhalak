@@ -9,7 +9,14 @@ export interface Ink { id: string; type: 'ink'; paths: number[][]; width: number
 
 /** A box placed on the page. (x, y) is its top left corner as the user sees it. */
 interface Placed { id: string; x: number; y: number; angle: number }
-export interface Text extends Placed { type: 'text'; text: string; size: number; color: string }
+export interface Text extends Placed {
+  type: 'text';
+  text: string;
+  size: number;
+  color: string;
+  /** Hides the printed words this text stands in for. The corners stay put when the text is moved. */
+  cover?: { quad: number[]; color: string };
+}
 export interface Sign extends Placed {
   type: 'sign';
   w: number;
@@ -45,6 +52,7 @@ export function bounds(m: Mark, textWidth = 0): [number, number, number, number]
   else {
     const [w, h] = m.type === 'text' ? [textWidth, textLines(m).length * m.size * LINE] : [m.w, m.h];
     points = [place(m, 0, 0), place(m, w, 0), place(m, 0, h), place(m, w, h)].flat();
+    if (m.type === 'text' && m.cover) points.push(...m.cover.quad);
     pad = m.type === 'sign' ? m.w * STROKE : 0;
   }
   let [l, b, r, t] = [Infinity, Infinity, -Infinity, -Infinity];

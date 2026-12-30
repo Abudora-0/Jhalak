@@ -5,8 +5,9 @@
   import { open as pickFile } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import { command, getProperty, listenEvents, observeProperties, setProperty, type MpvFormat } from 'tauri-plugin-libmpv-api';
-  import { fileExists, nameOf, nowShowing, siblings, stemOf, type OpenFile } from '../lib/file';
+  import { fileExists, nameOf, siblings, stemOf, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
   import { opened, reached } from '../lib/library';
   import Toast from '../lib/Toast.svelte';
@@ -21,6 +22,7 @@
 
   let { file }: { file: OpenFile } = $props();
   const win = getCurrentWindow();
+  const tab = useTab();
 
   const observed = Object.entries(engine.observedProperties).map(([name, format]) => [name, format as MpvFormat, 'none'] as const);
   const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -202,8 +204,7 @@
     failure = '';
     time = duration = cached = 0;
     atEnd = false;
-    win.setTitle(nameOf(next));
-    nowShowing(next);
+    tab.showing(next);
     opened(next, 'video');
     // These belong to one video. Size and "repeat this video" stay.
     clearPart();
@@ -258,7 +259,6 @@
     await setProperty('volume', volume);
     await setProperty('sub-scale', subScale);
     if (recall(path)) return load(path);
-    win.setTitle(nameOf(path));
     for (const [name, format] of observed) {
       // Read as a list, an empty chapter list crashes the engine wrapper, so lists are read as text
       const list = format === 'node';
@@ -288,7 +288,7 @@
     })();
     const timer = setInterval(keepPlace, 5000);
     // The mpv plugin shuts the player down when the window closes
-    win.onCloseRequested(keepPlace).then((stop) => stops.push(stop));
+    stops.push(tab.guard(keepPlace));
     win.onResized(async () => { full = await win.isFullscreen(); }).then((stop) => stops.push(stop));
     win.onFocusChanged(({ payload: focused }) => { if (focused) refresh(); }).then((stop) => stops.push(stop));
     const onsubtitle = (e: Event) => addSubtitle((e as CustomEvent<string>).detail);

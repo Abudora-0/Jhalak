@@ -35,7 +35,7 @@
   <a href="translations/README.pt-BR.md">Português</a>
 </p>
 
-Open a video and Jhalak is a player. Open a photo and it is a photo viewer with a crop tool. Open a PDF and it turns light, with a toolbar for marking up and signing. There is no home screen and there are no tabs to pick from first.
+Open a video and Jhalak is a player. Open a photo and it is a photo viewer with a crop tool. Open a PDF and it turns light, with a toolbar for marking up and signing. There are no modes to pick from first: files you open share the window as tabs, and each tab has the controls for its own file.
 
 The name means "glimpse" in Urdu and Hindi.
 
@@ -70,10 +70,10 @@ The installer is not code signed, so SmartScreen may say "Windows protected your
 ### Every file
 
 - Open by double-click, by dropping a file on the window, or with <kbd>Ctrl</kbd>+<kbd>O</kbd>. The installer adds Jhalak to "Open with" and to Default apps in Windows settings.
-- Each file opens in its own window.
+- Files share the window as tabs. A tab can be moved to a window of its own, and every video gets one.
 - Go to the previous or next file of the same kind in the folder.
 - Window size is remembered.
-- The window Jhalak starts with is a library of what you opened lately, with the page or time you reached. It can be turned off.
+- The window Jhalak starts with is a library of what you opened lately, with a picture or the first lines of each file and the page or time you reached. It can be turned off.
 - A short guide on the first run. The gear in the title bar has Settings, with Check for updates, which downloads and installs a new version for you.
 - Show the file in Explorer, and press <kbd>F1</kbd> for the shortcuts of the open file.
 
@@ -131,6 +131,7 @@ Jhalak does not edit these files. Word pages can differ a little from Word, and 
 - Opens on the page where you stopped
 - Dark pages for reading at night
 - Print, with your marks and form values
+- Edit a line of text: click it and type what it should say
 - Highlight, add text and draw
 - Sign with a drawn signature or an image of one
 - Fill in forms
@@ -138,7 +139,7 @@ Jhalak does not edit these files. Word pages can differ a little from Word, and 
 - Save some of the pages as a new PDF, or one page as a picture
 - Open files that have a password, which they keep when saved
 
-Jhalak does not change the text already in a PDF, and it does not cut or convert video.
+An edited line is covered and written again on top of it, in a plain font. The old words stay inside the file, so this does not hide anything private. Jhalak does not cut or convert video.
 
 ## How it works
 
@@ -163,6 +164,8 @@ Window size, reading position and the point where a video stopped are remembered
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Open a folder of comic pages |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Show the file in Explorer |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>L</kbd> | Library of recent files |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> | Next or previous tab |
+| Everywhere | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close the tab |
 | Everywhere | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings, updates and the guide |
 | Everywhere | <kbd>F1</kbd> | List the shortcuts |
 | Video | <kbd>Space</kbd> | Play or pause |

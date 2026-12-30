@@ -3,9 +3,10 @@
   import { onDestroy, untrack } from 'svelte';
   import { pdfjs, type OpenPdf } from './engine';
   import { ASCENT, bounds, LINE, moved, place, STROKE, textLines, type Mark, type PageRef, type Sign, type Text } from './marks';
+  import { colours, lineAt } from './line';
   import type { Piece } from './search';
 
-  export type Tool = 'highlight' | 'text' | 'draw' | 'sign' | null;
+  export type Tool = 'highlight' | 'edit' | 'text' | 'draw' | 'sign' | null;
 
   let { page, doc, scale, tool, pen, stamp, selected, hits, current, linkService, onadd, onchange, onselect }: {
     page: PageRef; doc: OpenPdf; scale: number; tool: Tool;
@@ -31,6 +32,7 @@
   let task: RenderTask | undefined;
   let run = 0;
   let wasEditing = false;
+  let typed = ''; // the printed line being rewritten
 
   const view = $derived<PageViewport | null>(proxy ? proxy.getViewport({ scale, rotation: (proxy.rotate + page.turn) % 360 }) : null);
   const angle = $derived(view?.rotation ?? 0);
@@ -42,10 +44,14 @@
     doc.proxy.getPage(index + 1).then((p) => (proxy = p), () => (failed = true));
   });
 
+  let drawn = false;
+  // While a zoom is still changing, the picture is stretched. It is drawn sharp once it rests.
   $effect(() => {
     if (!view || !proxy) return;
     const [v, p] = [view, proxy];
-    untrack(() => draw(p, v));
+    if (drawn) task?.cancel();
+    const timer = setTimeout(() => draw(p, v), untrack(() => (drawn ? 120 : 0)));
+    return () => clearTimeout(timer);
   });
 
   async function draw(p: PDFPageProxy, v: PageViewport) {
@@ -69,6 +75,7 @@
     if (mine !== run) return;
     canvas.replaceWith(next);
     canvas = next;
+    drawn = true;
 
     textHost.replaceChildren();
     const text = new pdfjs.TextLayer({ textContentSource: p.streamTextContent(), container: textHost, viewport: v });
@@ -118,7 +125,7 @@
       e.preventDefault();
       root.setPointerCapture(e.pointerId);
       stroke = toPage(e);
-    } else if (tool === 'text') {
+    } else if (tool === 'text' || tool === 'edit') {
       // The first click outside a text box only finishes it
       wasEditing = editing !== null;
     } else if (tool === 'sign' && stamp) {
@@ -132,7 +139,29 @@
       onselect(mark.id);
     } else if (!tool) onselect(null);
   }
+  /** Puts an editable copy of a printed line over it. */
+  function rewrite(span: HTMLElement) {
+    const line = lineAt(span, textDivs);
+    if (!line) return;
+    const { left, top, right, bottom } = line;
+    const height = bottom - top;
+    const origin = root.getBoundingClientRect();
+    const dots = canvas.width / origin.width;
+    const pixels = canvas.getContext('2d')!.getImageData((left - origin.left) * dots, (top - origin.top) * dots, Math.max(1, (right - left) * dots), Math.max(1, height * dots));
+    const { paper, ink } = colours(pixels.data);
+    const pad = height * 0.08;
+    const [quad] = quads([{ left: left - 1, top: top - pad, right: right + 1, bottom: bottom + pad }]);
+    // The text layer's box starts a little below where typed text does
+    const [x, y] = toPage({ clientX: left, clientY: top - height * 0.13 });
+    typed = line.text;
+    editing = { id: id(), type: 'text', x, y, angle, text: line.text, size: Math.round((height / scale) * 10) / 10, color: ink, cover: { quad, color: paper } };
+  }
   function onclick(e: MouseEvent) {
+    if (tool === 'edit') {
+      const span = e.target as HTMLElement;
+      if (!wasEditing && !editing && view && textDivs.includes(span)) rewrite(span);
+      return;
+    }
     if (tool !== 'text' || wasEditing || editing || !view) return;
     const [x, y] = toPage(e);
     const mark: Text = { id: id(), type: 'text', x, y, angle, text: '', size: pen.size, color: pen.text };
@@ -181,8 +210,9 @@
     const done = { ...editing, text: editing.text.replace(/\s+$/, '') };
     const old = page.marks.some((m) => m.id === done.id);
     editing = null;
-    if (old) onchange(done.id, done.text ? done : null);
-    else if (done.text) onadd(done);
+    // A line that was emptied stays covered. One that was left as it was is not touched.
+    if (old) onchange(done.id, done.text || done.cover ? done : null);
+    else if (done.cover ? done.text !== typed : done.text) onadd(done);
   }
 
   const measure = document.createElement('canvas').getContext('2d')!;
@@ -210,6 +240,11 @@
   });
 </script>
 
+{#snippet cover(m: Text, { quad: q, color }: NonNullable<Text['cover']>)}
+  <path class="cover" d="M{q[0]} {q[1]}L{q[2]} {q[3]}L{q[6]} {q[7]}L{q[4]} {q[5]}Z" fill={color} role="presentation"
+    onpointerdown={(e) => { if (!tool) { e.stopPropagation(); onselect(m.id); } }} />
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div bind:this={root} class={['page', tool ?? 'none', { busy: tool !== null }]} style:--total-scale-factor={scale} style:--scale-round-x="1px" style:--scale-round-y="1px"
   {onclick} {onpointerdown} {onpointermove} onpointerup={endStroke} onpointercancel={endStroke}>
@@ -229,13 +264,19 @@
   <div class="annotationLayer" bind:this={formHost}></div>
   {#if view}
     <svg class="over"><g transform="matrix({view.transform.join(' ')})">
+      {#each [...shown, ...(editing ? [editing] : [])] as m (m.id)}
+        {#if m.type === 'text' && m.cover}
+          {@render cover(m, m.cover)}
+        {/if}
+      {/each}
       {#each shown as m (m.id)}
         {#if m.type === 'ink'}
           <g class="mark" role="presentation" onpointerdown={(e) => grab(e, m)}>
             {#each m.paths as p, i (i)}<polyline points={points(p)} stroke={m.color} stroke-width={m.width} /><polyline class="reach" points={points(p)} stroke-width={m.width + 10} />{/each}
           </g>
         {:else if m.type === 'text'}
-          <g class="mark" transform={axes(m)} role="presentation" onpointerdown={(e) => grab(e, m)} ondblclick={() => { if (!tool) editing = { ...m }; }}>
+          <g class="mark" transform={axes(m)} role="presentation" onpointerdown={(e) => grab(e, m)} ondblclick={() => { if (!tool) editing = { ...m }; }}
+            onclick={(e) => { if (tool === 'edit') { e.stopPropagation(); if (!wasEditing && !editing) editing = { ...m }; } }}>
             <rect class="reach" width={textWidth(m)} height={textLines(m).length * m.size * LINE} />
             {#each textLines(m) as line, i (i)}<text y={m.size * (ASCENT + i * LINE)} font-size={m.size} fill={m.color}>{line}</text>{/each}
           </g>
@@ -271,6 +312,9 @@
   polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   text { font-family: Helvetica, Arial, 'Segoe UI', sans-serif; white-space: pre; }
   .none .mark, .none .under path { pointer-events: all; cursor: move; }
+  .none .cover, .edit .mark { pointer-events: all; cursor: pointer; }
+  .edit :global(.textLayer span) { cursor: text; }
+  .edit :global(.textLayer span:hover) { outline: 1.5px dashed #5b3fd1; }
   .none .under path { cursor: pointer; }
   .reach { fill: transparent; stroke: transparent; }
   polyline.reach { fill: none; }

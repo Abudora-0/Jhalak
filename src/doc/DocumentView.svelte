@@ -3,10 +3,11 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick, untrack } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { extOf, fileUrl, folderOf, nameOf, nowShowing, openFiles, siblings, type OpenFile } from '../lib/file';
+  import { extOf, fileUrl, folderOf, nameOf, openFiles, siblings, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import { opened } from '../lib/library';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import Toast from '../lib/Toast.svelte';
   import { pinch, zoomFactor } from '../lib/zoom';
   import FindBar from './FindBar.svelte';
@@ -16,6 +17,7 @@
 
   let { file }: { file: OpenFile } = $props();
   const win = getCurrentWindow();
+  const tab = useTab();
 
   // svelte-ignore state_referenced_locally
   let path = $state(file.path);
@@ -116,9 +118,7 @@
   }
 
   $effect(() => {
-    const current = path;
-    document.documentElement.classList.toggle('light', isPaper(current));
-    win.setTitle(nameOf(current));
+    void path;
     untrack(() => {
       loading = true;
       finding = false;
@@ -140,14 +140,15 @@
       paths = folder.paths;
       path = paths[folder.index];
     });
-    const stops = [win.listen('reopened', reload), win.onFocusChanged(({ payload }) => { if (payload) reload(); })];
-    return () => stops.forEach((s) => s.then((stop) => stop()));
+    const focused = win.onFocusChanged(({ payload }) => { if (payload) reload(); });
+    const unhook = tab.reopened(reload);
+    return () => { unhook(); focused.then((stop) => stop()); };
   });
 
   async function step(by: number) {
     if (paths.length < 2) return;
     const next = paths[(index + by + paths.length) % paths.length];
-    await nowShowing(next);
+    await tab.showing(next);
     path = next;
     opened(next, 'document');
   }
@@ -209,7 +210,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.altKey || (e.target as HTMLElement).matches?.('input')) return;
+    if (!tab.active || e.altKey || (e.target as HTMLElement).matches?.('input')) return;
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
       const run = { f: openSearch, a: selectAll, '+': () => setZoom(zoom * 1.15), '=': () => setZoom(zoom * 1.15), '-': () => setZoom(zoom / 1.15), '0': () => setZoom(1), pageup: () => step(-1), pagedown: () => step(1) }[k];

@@ -11,6 +11,7 @@
   import { reached } from '../lib/library';
   import { recent } from '../lib/recent';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import Toast from '../lib/Toast.svelte';
   import { pinch, zoomFactor } from '../lib/zoom';
   import { openPdf, type OpenPdf } from './engine';
@@ -27,23 +28,26 @@
 
   let { file, onswitch }: { file: OpenFile; onswitch: (path: string) => void } = $props();
   const win = getCurrentWindow();
+  const tab = useTab();
 
   const PT = 96 / 72; // CSS pixels per point at 100%
   const GAP = 20;
   const places = recent<number>('pdf-pages');
   const tools: { id: Exclude<Tool, null>; label: string; icon: IconName }[] = [
-    { id: 'highlight', label: 'Highlight', icon: 'highlight' }, { id: 'text', label: 'Add text', icon: 'text' },
+    { id: 'edit', label: 'Edit text', icon: 'editText' }, { id: 'highlight', label: 'Highlight', icon: 'highlight' }, { id: 'text', label: 'Add text', icon: 'text' },
     { id: 'draw', label: 'Draw', icon: 'draw' }, { id: 'sign', label: 'Sign', icon: 'sign' },
   ];
   const markers = ['#ffd1e8', '#fff0a3', '#c4f5de', '#d9ceff'];
   const inks = ['#1b0f31', '#2330b8', '#d8345f', '#1f9c8a'];
 
   let docs = $state.raw<OpenPdf[]>([]);
-  let pages = $state.raw<PageRef[]>([]);
+  // Shared, so a file that is still loading does not count as changed
+  const none: PageRef[] = [];
+  let pages = $state.raw(none);
   let past = $state.raw<PageRef[][]>([]);
   let future = $state.raw<PageRef[][]>([]);
   let sizes = $state.raw<Record<string, { w: number; h: number }>>({}); // points, by "source:index", before added turns
-  let savedPages = $state.raw<PageRef[]>([]);
+  let savedPages = $state.raw(none);
   let original: PageRef[] = []; // as the file was opened
   let formsChanged = $state(false);
   let saveTo = $state<string | null>(null); // set by the first save
@@ -224,7 +228,6 @@
   }
 
   onMount(() => {
-    win.setTitle(file.name);
     (async () => {
       try {
         pages = savedPages = original = await add(file.path);
@@ -242,19 +245,19 @@
         failure = e instanceof Error ? e.message : String(e);
       }
     })();
-    const unlisten = win.onCloseRequested(async (e) => { if (!(await mayLeave())) e.preventDefault(); });
+    const unguard = tab.guard(mayLeave, () => dirty);
     const resized = win.onResized(async () => {
       const now = await win.isFullscreen();
       if (!now && full) leaveFull();
     });
     // A newer version on disk replaces what is shown, but never unsaved work
-    const relisten = win.listen('reopened', async () => {
+    const unhook = tab.reopened(async () => {
       finishTyping();
       if (dirty || saving || !docs.length) return;
       const [now, old] = [await readBytes(file.path), docs[0].bytes];
       if (!dirty && (now.length !== old.length || now.some((b, i) => b !== old[i]))) onswitch(file.path);
     });
-    return () => { unlisten.then((stop) => stop()); relisten.then((stop) => stop()); resized.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
+    return () => { unguard(); unhook(); resized.then((stop) => stop()); docs.forEach((d) => d.proxy.loadingTask.destroy()); };
   });
 
   /** Text and form fields hand over what was typed when they lose the focus. */
@@ -596,7 +599,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.defaultPrevented) return;
+    if (!tab.active || e.defaultPrevented) return;
     const typing = (e.target as HTMLElement).matches?.('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey) {
@@ -638,7 +641,7 @@
 </script>
 
 <!-- A highlight may end anywhere, also outside the pages -->
-<svelte:window {onkeydown} onpointermove={moved} onpointerup={() => { if (tool === 'highlight') setTimeout(highlightSelection); }} />
+<svelte:window {onkeydown} onpointermove={moved} onpointerup={() => { if (tool === 'highlight' && tab.active) setTimeout(highlightSelection); }} />
 {#if !full}
 <TitleBar name={nameOf(saveTo ?? file.path)} detail={pages.length ? `${pages.length} ${pages.length === 1 ? 'page' : 'pages'}${dirty ? ', edited' : ''}` : ''} look="light" />
 
@@ -688,7 +691,9 @@
         </div>
       </div>
 
-      {#if tool && tool !== 'sign'}
+      {#if tool === 'edit'}
+        <div class="options">Click a line to change its words</div>
+      {:else if tool && tool !== 'sign'}
         <div class="options" role="toolbar" aria-label="Tool options">
           {#each tool === 'highlight' ? markers : inks as c (c)}
             <button class="dot" aria-label="Colour {c}" aria-pressed={c === ink} style:--c={c} onclick={() => { if (tool === 'highlight') marker = c; else if (tool === 'draw') pen.draw = c; else pen.text = c; }}></button>
@@ -744,7 +749,9 @@
   .ask input { width: 52px; height: 32px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: inherit; font: inherit; text-align: center; user-select: text; }
   .save { padding: 0 18px; background: #1b0f31; color: #fff; font-weight: 500; }
   .save:hover:not(:disabled) { background: #33205a; }
-  @container (max-width: 1160px) { .tool span { display: none; } }
+  /* Editing keeps its name longest, or it is not found */
+  @container (max-width: 1260px) { .tool ~ .tool span { display: none; } }
+  @container (max-width: 960px) { .tool span { display: none; } }
   @container (max-width: 860px) { .count, .save span, i { display: none; } }
   .body { flex: 1; min-height: 0; display: flex; }
   .full > :global(nav) { display: none; }

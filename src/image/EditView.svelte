@@ -1,6 +1,5 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { save } from '@tauri-apps/plugin-dialog';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
@@ -9,6 +8,7 @@
   import NumberField from '../lib/NumberField.svelte';
   import Slider from '../lib/Slider.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import Toast from '../lib/Toast.svelte';
   import { filterValues, isNeutral, matrix, neutral } from './adjust';
   import { centred, move, resize, toPixels, type Corner, type Rect } from './crop';
@@ -191,15 +191,11 @@
   }
   async function cancel() { if (await mayDiscard()) oncancel(); }
 
-  onMount(() => {
-    const win = getCurrentWindow();
-    const unlisten = win.onCloseRequested(async (e) => {
-      if (!(await mayDiscard())) e.preventDefault();
-    });
-    return () => { unlisten.then((stop) => stop()); };
-  });
+  const tab = useTab();
+  onMount(() => tab.guard(mayDiscard, () => dirty));
 
   function onkeydown(e: KeyboardEvent) {
+    if (!tab.active) return;
     if (e.key === 'Escape') cancel();
     else if (!e.ctrlKey) return;
     const run = { s: saveCopy, z: e.shiftKey ? redo : undo, y: redo }[e.key.toLowerCase()];

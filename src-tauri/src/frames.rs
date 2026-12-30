@@ -5,6 +5,7 @@ use std::ffi::{c_char, c_int, c_void, CString};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::ptr::null;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const EVENT_SHUTDOWN: c_int = 1;
@@ -29,6 +30,9 @@ pub fn thumbnail(cache: &Path, video: &Path, width: i32) -> Option<Vec<u8>> {
     if let Ok(bytes) = std::fs::read(&saved) {
         return Some(bytes);
     }
+    // Each frame takes a decoder of its own, so they are taken one at a time
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let work = saved.with_extension("work");
     std::fs::create_dir_all(&work).ok()?;
     let _ = unsafe { grab(video, &work, width) };

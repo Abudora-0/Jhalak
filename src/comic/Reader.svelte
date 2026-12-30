@@ -2,12 +2,13 @@
   import { convertFileSrc, invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick, untrack } from 'svelte';
-  import { folderOf, nameOf, nowShowing, siblings, type OpenFile } from '../lib/file';
+  import { folderOf, nameOf, siblings, type OpenFile } from '../lib/file';
   import Icon from '../lib/Icon.svelte';
   import type { IconName } from '../lib/icons';
   import { opened, reached } from '../lib/library';
   import { recent } from '../lib/recent';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import Toast from '../lib/Toast.svelte';
   import { pinch, zoomFactor } from '../lib/zoom';
   import { offsets, pageAt, spreadOf, spreads, viewFor, type Fit, type Mode, type Page, type View } from './layout';
@@ -15,6 +16,7 @@
   let { file }: { file: OpenFile } = $props();
 
   const win = getCurrentWindow();
+  const tab = useTab();
   const views = recent<View>('comic-view');
   const places = recent<{ page: number; at: number }>('comic-page');
   const modes: [Mode, IconName, string][] = [['strip', 'strip', 'Strip'], ['page', 'onePage', 'Page'], ['double', 'twoPages', 'Two pages']];
@@ -149,7 +151,7 @@
     if (!next) return toast.show(step > 0 ? 'This is the last chapter in the folder' : 'This is the first chapter in the folder');
     keep();
     await load(next, step > 0 ? 0 : undefined);
-    nowShowing(next);
+    tab.showing(next);
     opened(next, 'comic');
     toast.show(nameOf(next));
   }
@@ -206,7 +208,7 @@
 
   $effect(() => {
     const box = scroller;
-    if (!auto || !strip || !box) return;
+    if (!auto || !strip || !box || !tab.active) return;
     let then = performance.now();
     let y = box.scrollTop;
     let frame = requestAnimationFrame(function step(now) {
@@ -228,7 +230,7 @@
   });
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.altKey) return;
+    if (!tab.active || e.ctrlKey || e.altKey) return;
     const el = e.target as HTMLElement;
     if (el.matches?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
     if (el.matches?.('input') && e.key.startsWith('Arrow')) return;
@@ -254,8 +256,8 @@
   onMount(() => {
     load(path);
     wake();
-    const unlisten = win.onCloseRequested(keep);
-    return () => { clearTimeout(sleep); unlisten.then((stop) => stop()); };
+    const unguard = tab.guard(keep);
+    return () => { clearTimeout(sleep); unguard(); };
   });
 </script>
 
@@ -272,7 +274,7 @@
       <div class="column" style:width="{column}px">
         {#each pages as _, i (i)}
           <div class="slot" style:height="{tops[i + 1] - tops[i] - view.gap}px" style:margin-bottom="{view.gap}px">
-            {#if i >= first && i <= last}<img src={url(i)} alt="Page {i + 1}" draggable="false" />{/if}
+            {#if i >= first && i <= last}<img src={url(i)} alt="Page {i + 1}" draggable="false" decoding="async" />{/if}
           </div>
         {/each}
         {#if count}

@@ -3,7 +3,9 @@ mod docs;
 mod files;
 mod frames;
 mod images;
+mod pages;
 mod pdf;
+mod peek;
 mod player;
 mod shell;
 mod sizes;
@@ -24,11 +26,11 @@ fn open_from_args(app: &AppHandle, args: &[String], cwd: &Path) {
     if files.is_empty() {
         let _ = match paths.first() {
             Some(path) => windows_open::refuse(app, path),
-            None => windows_open::open(app, None),
+            None => windows_open::open(app, None, None),
         };
     }
     for file in files {
-        let _ = windows_open::open(app, Some(file));
+        let _ = windows_open::open(app, Some(file), None);
     }
 }
 
@@ -58,14 +60,12 @@ fn picture(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
 fn thumb(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = &path_in(&request);
     let kind = if path.is_dir() { Some(Kind::Comic) } else { Kind::of_file(path) };
+    let cache = app.path().app_cache_dir().unwrap_or_else(|_| std::env::temp_dir().join("jhalak"));
     let found = match kind {
-        Some(Kind::Comic) => comics::cover(path, 192).map(|jpeg| (jpeg, "image/jpeg")),
-        Some(Kind::Pdf) => shell::thumbnail(path, 192),
+        Some(Kind::Comic) => pages::kept(&cache.join("covers"), path, || comics::cover(path, 192)).map(|jpeg| (jpeg, "image/jpeg")),
+        Some(Kind::Pdf) => pages::kept(&cache.join("pages"), path, || pages::first_page(path, 360)).map(|png| (png, "image/png")),
         Some(Kind::Image) => shell::thumbnail(path, 192),
-        Some(Kind::Video) => shell::thumbnail(path, 192).or_else(|| {
-            let cache = app.path().app_cache_dir().ok()?.join("frames");
-            Some((frames::thumbnail(&cache, path, 192)?, "image/jpeg"))
-        }),
+        Some(Kind::Video) => shell::thumbnail(path, 192).or_else(|| Some((frames::thumbnail(&cache.join("frames"), path, 192)?, "image/jpeg"))),
         _ => None,
     };
     match found {
@@ -113,6 +113,7 @@ pub fn run() {
             WindowEvent::CloseRequested { .. } => {
                 let _ = sizes::save(window, windows_open::kind_in(window));
             }
+            WindowEvent::Focused(true) => window.state::<windows_open::Windows>().used(window.label()),
             WindowEvent::Destroyed => {
                 window.state::<windows_open::Windows>().forget(window.label());
                 window.state::<player::Players>().forget(window.label());
@@ -134,16 +135,20 @@ pub fn run() {
             images::image_info,
             images::image_problem,
             images::save_image_copy,
+            peek::peek,
             pdf::open_link,
             pdf::unicode_font,
             pdf::write_file,
             player::start_player,
             update::check_update,
             update::install_update,
-            windows_open::current_file,
+            windows_open::close_tab,
+            windows_open::current_tabs,
+            windows_open::move_to_window,
             windows_open::now_showing,
             windows_open::open_library,
             windows_open::open_files,
+            windows_open::set_active,
             windows_open::show_in_folder,
         ])
         .setup(|app| {

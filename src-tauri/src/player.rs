@@ -55,6 +55,6 @@ pub fn start(app: &AppHandle, label: &str, path: &str) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn start_player(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     let windows = app.state::<crate::windows_open::Windows>();
-    let file = crate::windows_open::current_file(window.clone(), windows).ok_or("there is no video to play")?;
+    let file = windows.shown(window.label()).ok_or("there is no video to play")?;
     start(&app, window.label(), &file.path)
 }

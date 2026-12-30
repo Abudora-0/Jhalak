@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
-import { connect, pages, PORT, sleep } from './drive.mjs';
+import { connect, everywhere, pages, PORT, sleep } from './drive.mjs';
 
 const exe = resolve(process.env.JHALAK_EXE ?? 'src-tauri/target/release/jhalak.exe');
 const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
@@ -29,7 +29,7 @@ const shot = (name) => win('shot', '-Out', `${shots}/${name}.png`);
 const seen = new Set();
 function equip(p) {
   p.press = (label) => p.click(`[aria-label="${label}"]`);
-  p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? null`);
+  p.text = (selector) => p.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.replace(/\\s+/g, ' ').trim() ?? null`);
   p.button = async (label) => {
     const at = await p.waitFor(`(() => { const b = [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === ${JSON.stringify(label)} && e.offsetParent); if (!b) return; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     await p.mouse('mousePressed', ...at);
@@ -38,22 +38,62 @@ function equip(p) {
   p.box = (selector, n = 0) => p.waitFor(`(() => { const e = document.querySelectorAll(${JSON.stringify(selector)})[${n}]; if (!e) return; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   return p;
 }
-async function open(file) {
-  const path = resolve(file);
-  if (!app || app.exitCode !== null) {
-    app = spawn(exe, [path], { env });
-    app.stderr.on('data', (d) => console.log('stderr:', String(d).trim()));
-  } else spawn(exe, [path], { env });
-  const p = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
+const windows = [];
+function launch(args) {
+  const child = spawn(exe, args, { env });
+  if (app && app.exitCode === null) return;
+  app = child;
+  app.stderr.on('data', (d) => console.log('stderr:', String(d).trim()));
+}
+async function fresh(timeout) {
+  const p = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about'), timeout));
   seen.add(p.page.id);
+  windows.push(p);
   return p;
 }
+// Every tab has a title bar of its own, and only the one in front counts
+const TABS = ':is(.view:not(.off), .home) header [role=tab]';
+const tabTitles = `[...document.querySelectorAll('${TABS}')].map((t) => t.title.toLowerCase())`;
+/** Moves a tab out, so each test has its file in a window of its own. */
+async function moveOut(p, path) {
+  await p.evaluate(`[...document.querySelectorAll('${TABS}')].find((t) => t.title.toLowerCase() === ${JSON.stringify(path.toLowerCase())}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`);
+  await p.button('Move to a new window');
+  return fresh();
+}
+async function open(file) {
+  const path = resolve(file);
+  launch([path]);
+  const end = Date.now() + 15000;
+  while (Date.now() < end) {
+    // It may get a window, join one as a tab, or take over the library's window
+    if ((await pages().catch(() => [])).some((t) => !seen.has(t.id) && !t.url.startsWith('about'))) return fresh();
+    for (const p of windows) {
+      const titles = await p.evaluate(tabTitles).catch(() => null);
+      if (titles?.includes(path.toLowerCase())) return moveOut(p, path);
+      const only = await p.evaluate(`window.__TAURI_INTERNALS__.invoke('current_tabs').then((t) => t.files.length === 1 && t.files[0].path.toLowerCase())`).catch(() => null);
+      if (only === path.toLowerCase()) return p;
+    }
+    await sleep(100);
+  }
+  return fresh(1000);
+}
 async function openEmpty() {
-  if (!app || app.exitCode !== null) app = spawn(exe, [], { env });
-  else spawn(exe, [], { env });
-  const p = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
-  seen.add(p.page.id);
-  return p;
+  launch([]);
+  return fresh();
+}
+/** Closes the app, so one test's windows and tabs do not reach the next. */
+async function quit() {
+  if (app && app.exitCode === null) {
+    const gone = once(app, 'exit');
+    // Killing the app can leave its engine hung, so the windows are closed instead
+    await everywhere(`window.__TAURI_INTERNALS__.invoke('plugin:window|destroy', { label: window.__TAURI_INTERNALS__.metadata.currentWindow.label })`);
+    const stuck = setTimeout(() => app.kill(), 8000);
+    await gone;
+    clearTimeout(stuck);
+  }
+  // The engine lingers a moment and would answer for the next app
+  while (await pages().then(() => true, () => false)) await sleep(200);
+  windows.length = 0;
 }
 const finish = (p, name) => { check(`${name}: no page errors`, p.errors.length === 0, p.errors.join(' | ')); };
 
@@ -78,7 +118,7 @@ const tests = {
     writeFileSync(`${books}/other/broken.cbz`, 'not an archive');
 
     const drawn = (p, selector) => p.waitFor(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((i) => i.naturalWidth > 0)`);
-    const titled = (p, text) => p.waitFor(`document.querySelector('header')?.textContent.trim() === ${JSON.stringify(text)}`, 5000).then(() => true, () => false);
+    const titled = (p, text) => p.waitFor(`document.querySelector('header')?.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(text)}`, 5000).then(() => true, () => false);
     const is = async (p, name, text) => check(name, await titled(p, text), await p.text('header'));
     const left = (p) => p.evaluate(`[...document.querySelectorAll('.spread img')].map((i) => Math.round(i.getBoundingClientRect().x))`);
 
@@ -178,9 +218,8 @@ const tests = {
     const i = await open(`${books}/folder/chapter 1/02.png`);
     await i.waitFor(`document.querySelector('.photo')?.naturalWidth > 0`);
     await i.key('c');
-    const c = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
-    seen.add(c.page.id);
-    await is(c, 'comic: from a picture, at that page', 'chapter 1 2 of 3');
+    const front = `[document.querySelector('${TABS}[aria-selected=true]'), document.querySelector('.view:not(.off) header .detail')].map((e) => e?.textContent.trim()).join(' ')`;
+    check('comic: from a picture, a tab at that page', await i.waitFor(`${front} === 'chapter 1 2 of 3'`, 8000).catch(() => false), await i.evaluate(front));
 
     const seven = await open(`${books}/other/seven.cb7`);
     await drawn(seven, '.spread img');
@@ -363,6 +402,70 @@ const tests = {
     finish(odd, 'documents text');
   },
 
+  async tabs() {
+    const dir = `${work}/tabs`;
+    mkdirSync(dir, { recursive: true });
+    const sheet = async (name, line) => {
+      const doc = await PDFDocument.create();
+      doc.addPage([420, 560]).drawText(line, { x: 40, y: 480, size: 18 });
+      writeFileSync(`${dir}/${name}.pdf`, await doc.save());
+      return resolve(`${dir}/${name}.pdf`);
+    };
+    const [one, two] = [await sheet('first', 'Quarterly report draft'), await sheet('second', 'Second file here')];
+    writeFileSync(`${dir}/notes.md`, '# Meeting notes\n\nShip on Friday.\n');
+    const p = await open(one);
+    await p.waitFor(`document.querySelectorAll('.textLayer span').length > 0`);
+    const count = (await pages()).length;
+    launch([two]);
+    const titles = () => p.evaluate(`[...document.querySelectorAll('${TABS}')].map((t) => t.textContent.trim())`);
+    const has = (n) => p.waitFor(`document.querySelectorAll('${TABS}').length === ${n}`, 5000).then(() => true, () => false);
+    const front = `document.querySelector('${TABS}[aria-selected=true]')?.textContent.trim()`;
+    check('tabs: a second PDF joins the window', await has(2), String(await titles()));
+    check('tabs: no new window', (await pages()).length === count);
+    launch([resolve(`${dir}/notes.md`)]);
+    check('tabs: and a document', await has(3), String(await titles()));
+    const selected = () => p.evaluate(front);
+    check('tabs: the newest one is in front', (await selected()) === 'notes.md', await selected());
+    await shot('tabs');
+    await p.key('Tab', 2);
+    await sleep(200);
+    check('tabs: Ctrl+Tab goes round', (await selected()) === 'first.pdf', await selected());
+    launch([two]);
+    check('tabs: opening a file again shows its tab', await p.waitFor(`${front} === 'second.pdf' && document.querySelectorAll('${TABS}').length === 3`, 5000).catch(() => false), String(await titles()));
+    await p.key('w', 2);
+    check('tabs: Ctrl+W closes one', await has(2), String(await titles()));
+    // The library's cards show what is in a file
+    await p.key('l', 2);
+    const card = (name) => `[...document.querySelectorAll('.home .card')].find((c) => c.textContent.includes('${name}'))`;
+    check('library: a PDF shows its first page', await p.waitFor(`${card('first.pdf')}?.querySelector('img')?.naturalWidth > 0`, 8000).catch(() => false));
+    check('library: a document shows its words', await p.waitFor(`${card('notes.md')}?.querySelector('.sheet')?.textContent.includes('Ship on Friday.')`, 8000).catch(() => false));
+    await sleep(500);
+    await shot('library-previews');
+    await p.key('Escape');
+
+    // Rewrite a printed line
+    await p.key('Tab', 2);
+    await p.waitFor(`${front} === 'first.pdf'`, 3000);
+    await p.button('Edit text');
+    const line = await p.box('.view:not(.off) .textLayer span');
+    await p.mouse('mousePressed', line.x + 10, line.y + line.h / 2);
+    await p.mouse('mouseReleased', line.x + 10, line.y + line.h / 2);
+    const field = `document.querySelector('.view:not(.off) textarea')`;
+    check('edit text: the line becomes a text box', await p.waitFor(`${field}?.value === 'Quarterly report draft'`, 3000).catch(() => false), await p.evaluate(`${field}?.value`));
+    const at = await p.box('.view:not(.off) textarea');
+    check('edit text: it lies on the line', Math.abs(at.x - line.x) < 12 && Math.abs(at.y - line.y) < line.h / 2, JSON.stringify([at, line]));
+    await p.evaluate(`${field}.select()`);
+    await p.send('Input.insertText', { text: 'Quarterly report final' });
+    await p.key('Escape');
+    check('edit text: the old words are covered', await p.waitFor(`!!document.querySelector('.view:not(.off) .over path.cover')`, 3000).catch(() => false));
+    await sleep(300);
+    await shot('edit-text');
+    const other = await moveOut(p, resolve(`${dir}/notes.md`));
+    check('tabs: one moves to a window of its own', await other.waitFor(`document.querySelector('.content')?.textContent.includes('Ship on Friday.')`, 8000).catch(() => false));
+    finish(other, 'tabs moved');
+    finish(p, 'tabs');
+  },
+
   async library() {
     const books = `${work}/library`;
     mkdirSync(`${books}/pages`, { recursive: true });
@@ -374,8 +477,9 @@ const tests = {
     await book.key('ArrowLeft');
     await sleep(900);
     await book.click('[aria-label="Library"]');
-    const e = equip(await connect((t) => !seen.has(t.id) && !t.url.startsWith('about')));
-    seen.add(e.page.id);
+    // The library lies over the file, in the same window
+    const e = book;
+    await e.waitFor(`!!document.querySelector('.home .card')`, 5000);
     const card = `[...document.querySelectorAll('.card')].find((c) => c.textContent.includes('read me.cbz'))`;
     check('library: lists the book and the page', await e.waitFor(`${card}?.textContent.includes('Page 2 of 4')`, 5000).catch(() => false), await e.evaluate(`${card}?.textContent`));
     check('library: cover picture', await e.waitFor(`${card}?.querySelector('img')?.naturalWidth > 0`, 8000).catch(() => false));
@@ -796,28 +900,29 @@ const tests = {
     await invoke(p, 'plugin:window|set_size', `{ label: ${label}, value: { Logical: { width: 1010, height: 690 } } }`);
     await sleep(400);
 
-    // Keep a second window open, so closing the first does not end the app
-    const e = await openEmpty();
-    check('shell: empty window', /open/i.test(await e.evaluate('document.body.innerText')), (await e.evaluate('document.body.innerText')).replace(/\n+/g, ' '));
-    await shot('empty');
-    await p.press('Close');
-    await sleep(700);
+    const gone = once(app, 'exit');
+    await p.press('Close'); // the only window, so the app ends
+    await gone;
+    windows.length = 0;
     const again = await open(`${work}/pic.webp`);
     await again.waitFor(`document.querySelector('img.photo')?.naturalWidth > 0`);
     check('shell: window size remembered', (await again.evaluate('Math.abs(innerWidth - 1010) <= 1 && Math.abs(innerHeight - 690) <= 1')), await again.evaluate('innerWidth + "x" + innerHeight'));
     await invoke(again, 'plugin:window|set_size', `{ label: ${label}, value: { Logical: { width: 1280, height: 800 } } }`);
 
+    const e = await openEmpty();
+    check('shell: empty window', /open/i.test(await e.evaluate('document.body.innerText')), (await e.evaluate('document.body.innerText')).replace(/\n+/g, ' '));
+    await shot('empty');
     const drop = (q, ...files) => invoke(q, 'plugin:event|emit_to', `{ target: { kind: 'Webview', label: ${label} }, event: 'tauri://drag-drop', payload: { paths: ${JSON.stringify(files.map((f) => resolve(f)))}, position: { x: 100, y: 100 } } }`);
     writeFileSync(`${work}/unknown.bin`, Buffer.from([1, 0, 2]));
     await drop(e, `${work}/unknown.bin`);
     await e.waitFor(`document.querySelector('[role=status]')?.textContent.trim()`);
     check('shell: unsupported file explained', true, await e.text('[role=status]'));
+    const before = (await pages()).length;
     await drop(e, `${work}/appendix.pdf`);
-    const d = await connect((x) => !seen.has(x.id) && !x.url.startsWith('about'));
-    seen.add(d.page.id);
+    const d = e;
     await d.waitFor(`document.querySelectorAll('.textLayer span').length > 5`);
     await sleep(300);
-    check('shell: dropped PDF opens, empty window goes', !(await pages()).some((x) => x.id === e.page.id));
+    check('shell: a dropped PDF fills the empty window', (await pages()).length === before);
     copyFileSync('fixtures/pdf/marked.pdf', `${work}/marked.pdf`);
     await d.evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', ctrlKey: true }))`);
     await d.waitFor(`document.querySelector('header')?.textContent.includes('marked.pdf')`);
@@ -1456,6 +1561,7 @@ const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.key
 for (const name of wanted) {
   const started = Date.now();
   try {
+    await quit();
     await tests[name]();
   } catch (e) {
     check(`${name}: run`, false, e.stack?.split('\n').slice(0, 1).concat(e.stack.split('\n').filter((l) => l.includes('test-app'))).join(' '));
@@ -1465,6 +1571,6 @@ for (const name of wanted) {
 }
 await restore(mine).catch((e) => console.log('could not restore the profile:', e.message));
 console.log(failed ? `${failed} failed` : 'all passed');
-app?.kill();
+await quit();
 process.exitCode = failed ? 1 : 0;
 setTimeout(() => process.exit(), 500);

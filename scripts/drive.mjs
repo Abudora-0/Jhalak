@@ -5,8 +5,21 @@ export const PORT = process.env.JHALAK_PORT ?? 9333;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function pages() {
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
+  const list = await (await fetch(`http://127.0.0.1:${PORT}/json`, { signal: AbortSignal.timeout(3000) })).json();
   return list.filter((t) => t.type === 'page');
+}
+
+/** Runs a line in every window without waiting for any of them to be ready. */
+export async function everywhere(expression) {
+  for (const page of await pages()) {
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((done) => {
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression } }));
+      ws.onmessage = ws.onclose = ws.onerror = done;
+      setTimeout(done, 2000);
+    });
+    ws.close();
+  }
 }
 
 /** Connects to a window, waiting up to `timeout` ms for one that matches. */
@@ -32,7 +45,11 @@ async function attach(page) {
     else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
   };
+  // A window that closed never answers
+  const closed = () => new Error('the window is closed');
+  ws.onclose = () => waiting.forEach((done) => done({ error: closed() }));
   const send = (method, params = {}) => new Promise((ok, fail) => {
+    if (ws.readyState !== WebSocket.OPEN) return fail(closed());
     waiting.set(++id, (m) => (m.error ? fail(new Error(m.error.message)) : ok(m.result)));
     ws.send(JSON.stringify({ id, method, params }));
   });
@@ -74,7 +91,7 @@ async function attach(page) {
     await mouse('mouseReleased', ...to);
   };
   const key = async (k, modifiers = 0) => {
-    const code = { ' ': 32, Escape: 27, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46 }[k] ?? k.toUpperCase().charCodeAt(0);
+    const code = { ' ': 32, Escape: 27, Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Tab: 9 }[k] ?? k.toUpperCase().charCodeAt(0);
     const base = { key: k, modifiers, windowsVirtualKeyCode: code };
     await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(k === 'Enter' ? { text: '\r' } : k.length === 1 && !modifiers ? { text: k } : {}) });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });

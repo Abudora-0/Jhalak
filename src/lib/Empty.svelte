@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte';
   import type { IconName } from './icons';
   import { entries, forget, forgetAll, type Entry } from './library';
+  import Preview from './Preview.svelte';
   import TitleBar from './TitleBar.svelte';
 
   let { onopen }: { onopen: (paths: string[]) => void } = $props();
@@ -94,8 +95,12 @@
               <button class="card" title={path} onclick={() => onopen([path])}>
                 <span class="art">
                   <Icon name={kinds[kind][1]} size={32} />
-                  {#if kind === 'document'}<span class="type">{extOf(path)}</span>{/if}
-                  <img src={thumbUrl(path)} alt="" loading="lazy" onerror={(e) => (e.currentTarget as HTMLImageElement).remove()} />
+                  {#if kind === 'document'}
+                    <Preview {path} />
+                    <span class="type">{extOf(path)}</span>
+                  {:else}
+                    <img src={thumbUrl(path)} alt="" loading="lazy" onerror={(e) => (e.currentTarget as HTMLImageElement).remove()} />
+                  {/if}
                   {#if entry.at !== undefined && entry.of}<span class="done" style:width="{Math.min(100, (entry.at / entry.of) * 100)}%"></span>{/if}
                 </span>
                 <span class="name">{nameOf(path)}</span>
@@ -135,8 +140,9 @@
   .art { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--chip); }
   .video .art { aspect-ratio: 16 / 9; }
   .image .art { aspect-ratio: 1; }
-  .type { position: absolute; bottom: 14%; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+  .type { position: absolute; right: 6px; bottom: 8px; z-index: 1; padding: 2px 7px; border-radius: 6px; background: rgba(10, 5, 22, 0.8); color: #fff; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
   .document .art { aspect-ratio: 4 / 3; }
+  .pdf .art img { background: #fff; }
   .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
   .done { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
   .name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

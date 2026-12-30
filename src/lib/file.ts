@@ -24,13 +24,10 @@ export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('\\'));
 export const extOf = (path: string) => nameOf(path).split('.').pop()!.toLowerCase();
 export const stemOf = (path: string) => nameOf(path).replace(/\.[^.]*$/, '');
 
-export const currentFile = () => invoke<OpenFile | null>('current_file');
 /** Files of the same kind in the same folder, in Explorer order. */
 export const siblings = (path: string) => invoke<Folder>('siblings', { path });
-/** Opens each file in its own window. Returns the ones Jhalak cannot show. */
+/** Opens each file in a tab or window. Returns the ones Jhalak cannot show. */
 export const openFiles = (paths: string[]) => invoke<string[]>('open_files', { paths });
-/** Tells the app which file this window shows after moving to another one. */
-export const nowShowing = (path: string) => invoke<void>('now_showing', { path });
 /** Shows this window's file in Explorer. */
 export const showInFolder = () => invoke<void>('show_in_folder');
 export const fileExists = (path: string) => invoke<boolean>('file_exists', { path });

@@ -24,7 +24,7 @@ pub struct Text {
 }
 
 /// UTF-8 or UTF-16 by their marks. Anything else that is not UTF-8 is taken as Latin-1.
-fn decode(bytes: &[u8]) -> String {
+pub fn decode(bytes: &[u8]) -> String {
     let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
         String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| unit([c[0], c[1]])).collect::<Vec<_>>())
     };

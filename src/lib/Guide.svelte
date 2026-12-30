@@ -11,13 +11,13 @@
   }
 
   const topics = [
-    ['Open a file', 'Drop it on the window, or press Ctrl+O.'],
+    ['Open a file', 'Drop it on the window, or press Ctrl+O. Files share the window as tabs, and videos get a window of their own.'],
     ['Make Jhalak your default', 'In Windows Settings open Apps, then Default apps, choose Jhalak and pick the file types.'],
     ['Video', 'Drag sideways to seek. Drag up or down on the left for brightness and on the right for volume. Hold to play at double speed.'],
     ['Photos', 'Scroll to zoom and use the arrow keys for the next one. Press E to crop, resize or adjust a copy.'],
     ['Comics and manga', 'Open a CBZ file or a folder of pages. Read long strips by scrolling, or turn pages one or two at a time, right to left or left to right.'],
     ['Word, Excel, Markdown and code', 'Open them for a quick read, search them with Ctrl+F, and use Open with when you want to edit.'],
-    ['PDF', 'Highlight, write, draw and sign, fill forms and reorder pages. Your original is kept unless you choose to overwrite it.'],
+    ['PDF', 'Edit a line of text, highlight, write, draw, sign, fill forms and reorder pages. Your original is kept unless you choose to overwrite it.'],
     ['Library', 'The window Jhalak starts with lists what you opened lately. The logo at the top left brings it back.'],
     ['Shortcuts and updates', 'F1 lists every shortcut. The gear at the top has updates and this guide.'],
   ];

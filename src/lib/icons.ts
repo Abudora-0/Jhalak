@@ -16,6 +16,7 @@ export const icons = {
   search: 'M11 18a7 7 0 1 0 0-14a7 7 0 0 0 0 14M16 16l5 5',
   highlight: 'M4 20h16M7 15l9-10 4 4-9 9H7z',
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
+  editText: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4M13 20h7',
   draw: 'M3 17c4-8 6 6 10-2s5-4 8-2',
   sign: 'M3 19h18M5 15c3-12 8-10 4 0 3-5 4-2 5 0l4-2',
   save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',

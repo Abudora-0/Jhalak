@@ -78,7 +78,7 @@ class Painter {
       const font = await this.font(mark.text);
       box = bounds(mark, Math.max(...textLines(mark).map((l) => font.widthOfTextAtSize(l, mark.size))));
       resources.Font = { F: font.ref };
-      content = this.text(mark, font);
+      content = this.cover(mark) + this.text(mark, font);
       Object.assign(extra, {
         Subtype: 'FreeText',
         Contents: PDFHexString.fromText(mark.text),
@@ -106,6 +106,12 @@ class Painter {
       Type: 'Annot', Rect: box, F: 4, P: page.ref, AP: { N: context.register(drawing) }, ...extra,
     } as never) as unknown as PDFDict;
     page.node.addAnnot(context.register(annotation));
+  }
+
+  private cover({ cover }: Text): string {
+    if (!cover) return '';
+    const [ax, ay, bx, by, cx, cy, dx, dy] = cover.quad.map(n);
+    return `${op(cover.color, 'rg')} ${ax} ${ay} m ${bx} ${by} l ${dx} ${dy} l ${cx} ${cy} l h f `;
   }
 
   private text(m: Text, font: PDFFont): string {

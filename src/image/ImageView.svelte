@@ -3,10 +3,11 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import { deleteFile, extOf, folderOf, nameOf, nowShowing, openFiles, pictureUrl, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
+  import { deleteFile, extOf, folderOf, nameOf, openFiles, pictureUrl, readableSize, showInFolder, siblings, type OpenFile } from '../lib/file';
   import { recent } from '../lib/recent';
   import Icon from '../lib/Icon.svelte';
   import TitleBar from '../lib/TitleBar.svelte';
+  import { useTab } from '../lib/tabs.svelte';
   import Toast from '../lib/Toast.svelte';
   import { printSheets } from '../lib/print';
   import { pinch, zoomFactor } from '../lib/zoom';
@@ -20,6 +21,7 @@
 
   let { file }: { file: OpenFile } = $props();
   const win = getCurrentWindow();
+  const tab = useTab();
 
   // svelte-ignore state_referenced_locally
   let path = $state(file.path);
@@ -62,7 +64,6 @@
 
   $effect(() => {
     const current = path;
-    win.setTitle(nameOf(current));
     info = null;
     invoke<Info>('image_info', { path: current }).then((i) => { if (path === current) info = i; }, () => {});
   });
@@ -88,12 +89,12 @@
     refresh();
     // The file may have changed since it was first opened
     const stops = [
-      win.listen('reopened', () => { broken = false; version++; refresh(); }),
       win.onResized(async () => { full = await win.isFullscreen(); if (!full) slideshow = null; }),
       // Files may have come or gone in the meantime
       win.onFocusChanged(({ payload: focused }) => { if (focused) refresh(); }),
     ];
-    return () => stops.forEach((s) => s.then((stop) => stop()));
+    const unhook = tab.reopened(() => { broken = false; version++; refresh(); });
+    return () => { unhook(); stops.forEach((s) => s.then((stop) => stop())); };
   });
   function toggleClean() {
     clean = !clean;
@@ -120,7 +121,7 @@
   }
   // Counts from when the photo is on screen, so a slow one gets its full time too
   $effect(() => {
-    if (slideshow !== 'on' || (!size && !broken)) return;
+    if (slideshow !== 'on' || !tab.active || (!size && !broken)) return;
     const timer = setTimeout(() => step(1), broken ? 1000 : SLIDE);
     return () => clearTimeout(timer);
   });
@@ -162,7 +163,7 @@
   function show(next: string) {
     if (next === path) return;
     path = next;
-    nowShowing(next);
+    tab.showing(next);
     size = null;
     broken = false;
     zoom = null;
@@ -242,7 +243,7 @@
       return;
     }
     const next = paths[index + 1] ?? paths[index - 1];
-    if (!next) return win.close();
+    if (!next) return tab.close();
     show(next);
     await refresh();
     toast.show(found ? 'Moved to the Recycle Bin' : 'That image was already gone');
@@ -256,7 +257,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (editing || e.altKey) return;
+    if (!tab.active || editing || e.altKey) return;
     if (e.ctrlKey) {
       const run = { c: copy, p: print }[e.key.toLowerCase()];
       if (run) { e.preventDefault(); run(); }

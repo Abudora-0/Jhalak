@@ -1,6 +1,6 @@
 [package]
 name = "jhalak"
-version = "1.5.0"
+version = "1.6.0"
 description = "Lightweight viewer for video, images, documents, PDF and comics"
 edition = "2021"
 
@@ -29,6 +29,9 @@ tauri-plugin-single-instance = "2"
 ureq = { version = "3", default-features = false, features = ["json", "native-tls"] }
 # Same version as Tauri, so it is compiled once
 windows = { version = "0.62", features = [
+  "Data_Pdf",
+  "Storage",
+  "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Graphics_Imaging",

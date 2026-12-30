@@ -7,6 +7,8 @@ export const everywhere: Shortcut[] = [
   [['Ctrl+O'], 'Open a file'],
   [['Ctrl+Shift+O'], 'Open a folder of comic pages'],
   [['Ctrl+L'], 'Library of recent files'],
+  [['Ctrl+Tab', 'Ctrl+Shift+Tab'], 'Next or previous tab'],
+  [['Ctrl+W'], 'Close the tab'],
   [['Ctrl+E'], 'Show the file in Explorer'],
   [['F1'], 'This list'],
   [['Ctrl+,'], 'Settings, updates and the guide'],
