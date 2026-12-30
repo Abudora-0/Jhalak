@@ -4,12 +4,12 @@
   "redirects": [
     {
       "source": "/download",
-      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/v1.5.0/Jhalak_1.5.0_x64-setup.exe",
+      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/v1.6.0/Jhalak_1.6.0_x64-setup.exe",
       "permanent": false
     },
     {
       "source": "/android",
-      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/android-v1.0.0/Jhalak-1.0.0.apk",
+      "destination": "https://github.com/Abudora-0/Jhalak/releases/download/android-v1.1.0/Jhalak-1.1.0.apk",
       "permanent": false
     }
   ],

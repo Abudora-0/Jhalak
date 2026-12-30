@@ -55,7 +55,7 @@ There is also an early [Android app](https://jhalak-teal.vercel.app/android). It
 
 | | |
 | --- | --- |
-| Installer | 35 MB |
+| Installer | 36 MB |
 | Installed | 107 MB, most of it the video library |
 | Memory with a photo open | about 120 MB |
 | Memory with a PDF open | about 150 MB |
